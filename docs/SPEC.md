@@ -6,10 +6,10 @@
    - Todo dato etiquetado **«en directo»** proviene de `gtfsrt.renfe.com` y muestra la hora del último paquete recibido.
    - Si el feed falla (error HTTP/red, como el de la muestra `23`) o su `header.timestamp` supera el umbral de frescura (`> 90 s` respecto a la hora actual), se muestra aviso visible y se degrada a horarios teóricos del GTFS estático etiquetados **«horario, no en directo»**.
    - El feed de Renfe **no es GPS continuo**: `43,8 %` de los vehículos comparten coordenadas exactas y solo el `22,0 %` cambia de posición entre muestras consecutivas (`20 s`). Por decisión de producto, el movimiento en el mapa se calcula así:
-     - `STOPPED_AT`: en la parada (`stopId`).
-     - `INCOMING_AT`: cerca de la parada anterior a la próxima.
-     - `IN_TRANSIT_TO`: con GPS cuando cambia entre muestras, y en su defecto progreso por tiempo entre la última parada y la próxima según `arrival.time`.
-     - Etiqueta visible en la interfaz: **«posición estimada»**. Nunca se crean trenes inexistentes ni se elimina un tren por una única muestra recortada.
+     - `STOPPED_AT`: en la parada `stopId`.
+     - `INCOMING_AT`: llegando a la parada `stopId` (a `<= 100 m` según nuestros datos), no a la anterior.
+     - `IN_TRANSIT_TO`: GPS cuando cambia; si no cambia, progreso por tiempo entre la última parada y la próxima según `arrival.time`, proyectado sobre la polilínea.
+     - Etiqueta visible en la interfaz: **«posición estimada»**. Criterio `<= 25 m` aplicable solo a posiciones intermedias. Nunca se crean trenes inexistentes ni se elimina un tren por una única muestra recortada.
    - **Vía/andén:** El parser aplica regex estricta `/PLATF\.\((\d+)\)/`. Tokens no numéricos como `PLATF.(AP)` o `PLATF.(-)` se tratan como **«sin vía numérica»** y no se muestran ni se estiman.
    - **Próximos trenes por estación:** Como cada `tripUpdate` trae `1` sola `stopTimeUpdate` (la próxima parada), esa parada usa retraso **«en directo»** y las paradas siguientes del viaje usan **«retraso propagado (estimado)»**. Se contemplan `trip.scheduleRelationship = CANCELED` y `stopTimeUpdate.scheduleRelationship = SKIPPED`.
 3. **Privacidad:** Sin cuentas, sin analítica ni seguimiento, sin guardar ubicaciones de usuario en servidor. La geolocalización es opcional, bajo permiso explícito y procesada exclusivamente en el dispositivo.

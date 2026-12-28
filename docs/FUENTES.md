@@ -99,7 +99,9 @@ Todos los endpoints GTFS-RT de Renfe están disponibles sin clave API en **JSON*
 
 ---
 
-## 4. Muestras por franja horaria *(datos actuales: solo noche laborable)*
+## 4. Muestras por franja horaria *(datos actuales: solo noche laborable; semana de vacaciones de Navidad)*
+
+> **Nota de contexto:** La semana del `2026-12-28` al `2027-01-03` corresponde a **vacaciones de Navidad**, por lo que el volumen de circulaciones puede diferir del periodo lectivo/laboral ordinario.
 
 | Franja | Fecha / Hora | Vehículos Madrid | % con vía numérica | % con `trip_update` | Estado |
 | :--- | :--- | :---: | :---: | :---: | :--- |

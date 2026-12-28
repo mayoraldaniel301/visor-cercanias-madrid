@@ -229,11 +229,20 @@ describe("Cálculo de retraso: regla principal y validación cruzada", () => {
   });
 });
 
-describe("Aviso de independencia y atribuciones", () => {
+describe("Aviso de independencia, atribuciones y sistema de diseño", () => {
   it("mantiene el aviso visible y las licencias CC BY 4.0 y ODbL en el código de la app", () => {
     const mainTs = fs.readFileSync(path.resolve("src/main.ts"), "utf-8");
     expect(mainTs).toContain("App independiente, sin relación con Renfe ni Adif");
     expect(mainTs).toContain("CC BY 4.0");
     expect(mainTs).toContain("ODbL");
+    expect(mainTs).toContain("Sin conexión a internet");
+  });
+
+  it("incluye modo claro/oscuro, objetivos táctiles >= 44px y prefers-reduced-motion en CSS", () => {
+    const css = fs.readFileSync(path.resolve("src/style.css"), "utf-8");
+    expect(css).toContain('[data-theme="light"]');
+    expect(css).toContain('[data-theme="dark"]');
+    expect(css).toContain("min-height: 44px");
+    expect(css).toContain("prefers-reduced-motion: reduce");
   });
 });
