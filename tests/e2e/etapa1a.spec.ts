@@ -1,0 +1,98 @@
+import { expect, test } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
+
+const MOCK_LIVE_OK = {
+  status: "live",
+  feedTimestamp: Math.floor(Date.now() / 1000) - 10,
+  fetchedAt: Math.floor(Date.now() / 1000),
+  ageSec: 10,
+  cacheHit: true,
+  trains: [],
+  alerts: [],
+  meta: {
+    nationalVehicles: 10,
+    madridVehicles: 5,
+    rejectedOtherNucleos: 5,
+    discrepancyCount: 0,
+    discrepancies: [],
+  },
+};
+
+test.describe("Etapa 1a E2E + Accesibilidad AA", () => {
+  test("1. Buscador sin tildes cambia de estación y actualiza la URL", async ({ page }) => {
+    await page.route("**/api/live", (route) => route.fulfill({ json: MOCK_LIVE_OK }));
+    await page.goto("/");
+
+    const search = page.locator("#station-search");
+    await search.fill("chamartin");
+    const option = page.locator(".autocomplete-item", { hasText: "Madrid-Chamartín-Clara Campoamor" }).first();
+    await expect(option).toBeVisible();
+    await option.click();
+
+    await expect(page.getByTestId("station-title")).toHaveText("Madrid-Chamartín-Clara Campoamor");
+    await expect(page).toHaveURL(/\?estacion=17000/);
+    await expect(page.locator("#btn-nearby")).toHaveText("Cerca de mí");
+  });
+
+  test("2. Enlace compartido ?estacion=17000&linea=C4b carga estación y filtro", async ({ page }) => {
+    await page.route("**/api/live", (route) => route.fulfill({ json: MOCK_LIVE_OK }));
+    await page.goto("/?estacion=17000&linea=C4b");
+
+    await expect(page.getByTestId("station-title")).toHaveText("Madrid-Chamartín-Clara Campoamor");
+    await expect(page.locator('.chip.active[data-line="C4b"]')).toBeVisible();
+  });
+
+  test("3. Alternar modo claro y oscuro actualiza data-theme y persiste", async ({ page }) => {
+    await page.route("**/api/live", (route) => route.fulfill({ json: MOCK_LIVE_OK }));
+    await page.goto("/?tema=oscuro");
+
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    await page.getByTestId("theme-toggle").click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+    await page.getByTestId("theme-toggle").click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  });
+
+  test("4. Modo sin conexión muestra aviso y horario teórico", async ({ context, page }) => {
+    await page.route("**/api/live", (route) => route.fulfill({ json: MOCK_LIVE_OK }));
+    await page.goto("/");
+    await expect(page.getByTestId("feed-status")).toContainText("En directo");
+
+    await context.setOffline(true);
+    await page.evaluate(() => window.dispatchEvent(new Event("offline")));
+
+    await expect(page.getByTestId("feed-status")).toContainText("Horario, no en directo");
+    await expect(page.getByTestId("feed-status")).toContainText("Sin conexión");
+    await expect(page.getByTestId("departures-list")).toBeVisible();
+  });
+
+  test("5. Feed desactualizado (> 90 s) degrada a horario teórico", async ({ page }) => {
+    await page.route("**/api/live", (route) =>
+      route.fulfill({
+        json: {
+          ...MOCK_LIVE_OK,
+          status: "degraded",
+          degradedReason: "Feed desactualizado (150 s)",
+          ageSec: 150,
+        },
+      })
+    );
+
+    await page.goto("/");
+    await expect(page.getByTestId("feed-status")).toContainText("Horario, no en directo");
+    await expect(page.getByTestId("feed-status")).toContainText("150 s");
+  });
+
+  test("6. Contraste WCAG 2 AA automático (axe-core) en modo oscuro y claro", async ({ page }) => {
+    await page.route("**/api/live", (route) => route.fulfill({ json: MOCK_LIVE_OK }));
+
+    for (const tema of ["oscuro", "claro"]) {
+      await page.goto(`/?tema=${tema}`);
+      await expect(page.getByTestId("departures-list")).toBeVisible();
+      const results = await new AxeBuilder({ page })
+        .withTags(["wcag2a", "wcag2aa"])
+        .analyze();
+      expect(results.violations, `Violaciones axe en tema=${tema}`).toEqual([]);
+    }
+  });
+});

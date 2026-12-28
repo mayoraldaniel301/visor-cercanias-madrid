@@ -18,3 +18,29 @@ jobs:
       - run: npm install --no-audit --no-fund
       - run: npm run build
       - run: npm test
+      - run: npx playwright install chromium --with-deps
+      - run: npm run test:e2e
+
+  deploy:
+    needs: build-and-test
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+      - run: npm install --no-audit --no-fund
+      - run: npm run build
+      - name: Deploy to Cloudflare Workers (si CLOUDFLARE_API_TOKEN está configurado)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "CLOUDFLARE_API_TOKEN no configurado; omitiendo despliegue automático."
+            exit 0
+          fi
+          npx --yes wrangler deploy --config worker/wrangler.toml
+          npx --yes wrangler deploy --assets=dist --name=visor-cercanias-madrid --compatibility-date=2026-04-01

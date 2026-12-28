@@ -17,6 +17,10 @@ const API_BASE =
 
 const DEFAULT_STATION_ID = "18000"; // Madrid-Atocha Cercanías
 const LIGHT_BADGE_LINES = new Set(["C1", "C5", "C9", "C10"]);
+const MIN_POLL_INTERVAL_MS = 20_000;
+
+let lastFetchMs = 0;
+let pollTimer: number | null = null;
 
 type ThemeMode = "light" | "dark";
 
@@ -118,7 +122,15 @@ function recomputeDepartures(): void {
   });
 }
 
-async function refreshLiveFeed(): Promise<void> {
+async function refreshLiveFeed(force = false): Promise<void> {
+  if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+    return;
+  }
+  const nowMs = Date.now();
+  if (!force && lastFetchMs > 0 && nowMs - lastFetchMs < MIN_POLL_INTERVAL_MS) {
+    return;
+  }
+  lastFetchMs = nowMs;
   state.offline = typeof navigator !== "undefined" ? !navigator.onLine : false;
   if (state.offline) {
     state.loading = false;
@@ -259,8 +271,8 @@ function render(): void {
             autocomplete="off"
             aria-label="Buscar estación o línea de Cercanías Madrid"
           />
-          <button id="btn-nearby" class="btn" type="button" aria-label="Buscar estaciones cercanas con ubicación local">
-            Cercanas
+          <button id="btn-nearby" class="btn" type="button" aria-label="Buscar estaciones cerca de mí con ubicación local">
+            Cerca de mí
           </button>
         </div>
         <div id="ac-host">
@@ -500,10 +512,35 @@ function render(): void {
   });
 }
 
-window.addEventListener("online", () => void refreshLiveFeed());
-window.addEventListener("offline", () => void refreshLiveFeed());
+function startPolling(): void {
+  if (pollTimer !== null) return;
+  pollTimer = window.setInterval(() => {
+    void refreshLiveFeed();
+  }, MIN_POLL_INTERVAL_MS);
+}
+
+function stopPolling(): void {
+  if (pollTimer !== null) {
+    window.clearInterval(pollTimer);
+    pollTimer = null;
+  }
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") {
+    stopPolling();
+  } else {
+    startPolling();
+    void refreshLiveFeed(false);
+  }
+});
+
+window.addEventListener("online", () => void refreshLiveFeed(true));
+window.addEventListener("offline", () => void refreshLiveFeed(true));
 
 recomputeDepartures();
 render();
-void refreshLiveFeed();
-setInterval(() => void refreshLiveFeed(), 20000);
+void refreshLiveFeed(true);
+if (document.visibilityState !== "hidden") {
+  startPolling();
+}

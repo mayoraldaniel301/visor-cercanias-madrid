@@ -27,7 +27,7 @@
   - Proxy CORS hacia `gtfsrt.renfe.com` (`vehicle_positions.json`, `trip_updates.json`, `alerts.json`) con **caché de `20 s`** mediante **Cloudflare Cache API**.
   - Filtrado de entidades al núcleo de Madrid enlazando `tripId` contra el índice estático de Madrid (`route_id` prefijo `10`, tras `.trim()`).
   - Cálculo de retraso: **fuente principal `arrival.time - stop_times.arrival_time`** (en `Europe/Madrid`, con horas `>= 24:00:00`, DST `mediodía - 12 h`, `calendar`/`calendar_dates`). El campo `delay` del feed se usa **solo como validación cruzada cuando sea `!= 0`**; si difiere del calculado en `> 60 s`, se registra en el contador de discrepancias expuesto en `?debug=1`.
-  - **Presupuesto plan gratuito Workers:** `100.000` peticiones/día y `10 ms` de CPU por invocación. El índice estático de Madrid se precompila en build-time para que el Worker ejecute en `< 2 ms` de CPU.
+  - **Presupuesto plan gratuito Workers y escalabilidad:** `100.000` peticiones/día y `10 ms` de CPU por invocación. El índice estático de Madrid se precompila en build-time para que el Worker ejecute en `< 2 ms` de CPU. Análisis completo de capacidad (`23` usuarios simultáneos 24 h en `/api/live` vs `latest.json` en R2 + CDN con `0` peticiones de Worker en `CF-Cache-Status: HIT`) en [`docs/DESPLIEGUE.md`](DESPLIEGUE.md).
 
 ### Almacenamiento histórico (E1): Durable Object Alarm + R2
 Dado que Cron Triggers tiene un intervalo mínimo de `1 minuto`, el muestreo cada **`30 s`** se realiza mediante una **alarma de Durable Object (SQLite-backed)** que guarda **1 snapshot comprimido (JSON + gzip) por refresco en Cloudflare R2** con retención de `48 h` (en lugar de 1 fila por tren en D1, cuyo límite gratuito es de `100.000` filas/día escritas).
