@@ -1,88 +1,112 @@
-# Fuentes de datos verificadas
+# Fuentes de datos verificadas (Etapa 0b)
 
-> **Fecha de verificación empírica:** `2026-12-28` (consultas HTTP directas entre las `21:59` y `22:01` UTC).
+> **Fecha de verificación empírica:** `2026-12-28` (`21:59`–`23:13` CET, día laborable).
 > No se realiza scraping de `renfe.com`. Ningún agregador de terceros es imprescindible.
+> Las 60 capturas brutas comprimidas de la prueba de 10 min están archivadas en [`docs/muestras/`](muestras/).
 
 ---
 
-## 1. Datos en tiempo real (`gtfsrt.renfe.com`)
+## 1. Frecuencia real medida (`vehicle_positions.json`)
 
-Todos los endpoints GTFS-RT de Renfe están disponibles sin clave API en formato **JSON** (GTFS-Realtime 2.0) y **Protocol Buffers** (`.pb`).
+Se ejecutó una captura cada `10 s` durante `10 min` (`61` intentos entre las `23:03:33` y `23:13:33` CET del `2026-12-28`):
+- **Muestras válidas:** `60 / 61` (la muestra `23` falló con `Remote end closed connection without response`, evidenciando fallos transitorios del servidor origen).
+- **Anomalía de paquete parcial:** En 2 muestras (`vp_46` y `vp_58`), el feed devolvió `108` y `105` entidades frente a una mediana de `188` (el cliente/Worker no debe dar por desaparecido un tren en una sola muestra recortada).
+- **Actualización de `header.timestamp`:** `31` valores distintos en `10 min`. Intervalo entre cambios: **mediana `20,0 s`**, **p95 `24 s`** (mín `16 s`, máx `25 s`).
+- **Actualización de `vehicle.timestamp` por vehículo (Madrid, `n = 2.126` transiciones):**
+  - **Mediana:** **`20,0 s`**
+  - **p95:** **`40 s`**
+  - Media: `21,4 s` (mín `17 s`, máx `120 s`).
+  - *(Nacional, `n = 5.463`: mediana `20 s`, p95 `23 s`.)*
 
-### Cabeceras HTTP observadas
-- `HTTP 200 OK`
-- `Cache-Control: max-age=30`
-- `ETag` y `Last-Modified` presentes.
-- **Ausencia de `Access-Control-Allow-Origin`**: el navegador bloquea peticiones directas por CORS, por lo que es obligatorio un proxy en Cloudflare Worker que añada cabeceras CORS y respete la caché de 15–20 s.
-
-### 1.1 Posiciones de vehículos (`vehicle_positions`)
-- **URLs:**
-  - `https://gtfsrt.renfe.com/vehicle_positions.json` (~80,8 KB observados)
-  - `https://gtfsrt.renfe.com/vehicle_positions.pb` (~17,9 KB observados)
-- **Frecuencia observada:** `Cache-Control: max-age=30`; `header.timestamp` avanza cada ~15–30 s (ejemplo observado: `1798495163` -> `1798495221`).
-- **Alcance geográfico:** Toda España (`205`–`210` entidades activas en la prueba; **`80` pertenecientes a Madrid**).
-- **Campos reales observados por entidad (`vehicle`):**
-  - `trip.tripId` (ej. `"1061L20516C4b"`). **No incluye `routeId` ni `directionId`**: el filtrado a Madrid requiere enlazar `tripId` con `trips.txt` / `routes.txt` del GTFS estático.
-  - `position`: únicamente `latitude` y `longitude`. **No incluye `bearing` ni `speed`**.
-  - `currentStatus`: `"INCOMING_AT"`, `"IN_TRANSIT_TO"`, `"STOPPED_AT"`.
-  - `stopId`: código de estación (ej. `"17000"`, `"10000"`, `"18000"`).
-  - `timestamp`: marca temporal Unix en segundos del último reporte del tren.
-  - `vehicle.id`: número de tren (ej. `"20516"`).
-  - `vehicle.label`: formato `"{linea}-{tren}-PLATF.({via})"` cuando informa andén/vía (ej. `"C4b-20516-PLATF.(2)"`, valores observados en Madrid: `(1)`, `(2)`, `(3)`, `(4)`, `(5)`, `(6)`, `(8)`, `(9)`, `(11)`, `(12)`), o `"{linea}-{tren}"` sin vía (ej. `"C2-75640"`).
-- **Regla de producto:** La vía solo se muestra si `vehicle.label` contiene `PLATF.(...)`; nunca se estima ni se inventa.
-
-### 1.2 Actualizaciones de viaje (`trip_updates`)
-- **URLs:**
-  - `https://gtfsrt.renfe.com/trip_updates.json` (~76,0 KB observados)
-  - `https://gtfsrt.renfe.com/trip_updates.pb` (~13,8 KB observados)
-- **Frecuencia observada:** `Cache-Control: max-age=30`.
-- **Alcance observado:** `206`–`211` entidades en toda España (`81` de Madrid).
-- **Campos reales observados por entidad (`tripUpdate`):**
-  - `trip.tripId` y `trip.scheduleRelationship` (valores observados: `"SCHEDULED"` y `"CANCELED"`).
-  - `stopTimeUpdate[]`: lista (habitualmente de 1 elemento, correspondiente a la próxima parada) con:
-    - `stopId`
-    - `arrival.time` (timestamp Unix en segundos).
-  - **Hallazgo crítico:** **No existe campo `delay` ni `departure`** en `stopTimeUpdate`. El retraso debe calcularse comparando `arrival.time` (convertido a hora local `Europe/Madrid`) frente a la hora programada `arrival_time` de `stop_times.txt` para ese `(trip_id, stop_id)`.
-  - `vehicle.wheelchairAccessible` (opcional, ej. `"WHEELCHAIR_INACCESSIBLE"`).
-
-### 1.3 Avisos de servicio (`alerts`)
-- **URLs:**
-  - `https://gtfsrt.renfe.com/alerts.json` (~58,2 KB observados)
-  - `https://gtfsrt.renfe.com/alerts.pb` (~29,2 KB observados)
-- **Frecuencia observada:** `Cache-Control: max-age=30`.
-- **Alcance observado:** `66` entidades nacionales (`10` coincidentes con rutas o estaciones de Madrid).
-- **Campos reales observados por entidad (`alert`):**
-  - `activePeriod[]` (`start`, opcionalmente `end`).
-  - `informedEntity[]` con `stopId` y/o `routeId`.
-  - `descriptionText.translation[]` (`text`, `language`).
+### Decisiones fijadas con este dato
+- **TTL de caché del Cloudflare Worker:** **`20 s`** (coincide con la mediana real de refresco; ante error HTTP/conexión como el de la muestra `23`, el Worker devolverá error controlado o último snapshot válido marcando la antigüedad real).
+- **Texto visible de interpolación:** *«Posición estimada entre actualizaciones (refresco cada ~20 s, p95 ≤ 40 s)»*.
 
 ---
 
-## 2. Datos estáticos (`data.renfe.com`)
+## 2. Datos en tiempo real (`gtfsrt.renfe.com`) y vínculo con GTFS
 
-Verificados mediante la API CKAN oficial (`https://data.renfe.com/api/3/action/package_search`).
+Todos los endpoints GTFS-RT de Renfe están disponibles sin clave API en **JSON** (GTFS-Realtime 2.0) y **Protocol Buffers** (`.pb`), con `Cache-Control: max-age=30`, `ETag`, `Last-Modified` y **sin cabecera `Access-Control-Allow-Origin`** (CORS ausente -> proxy obligatorio).
 
-### 2.1 Horarios de Cercanías (GTFS estático)
-- **Dataset:** `horarios-cercanias`
-- **URL directa del recurso:** `https://ssl.renfe.com/ftransit/Fichero_CER_FOMENTO/fomento_transit.zip`
-- **Tamaño observado:** `15.775.232` bytes (~15,0 MiB).
-- **Última modificación observada (`Last-Modified`):** `Mon, 28 Dec 2026 10:44:55 GMT` (actualización diaria/periódica).
-- **Licencia verificada:** `CC-BY-4.0` (*Creative Commons Attribution 4.0*).
-- **Contenido del ZIP:**
-  - `agency.txt` (302 B)
-  - `calendar.txt` (68,1 KB)
-  - `routes.txt` (41,0 KB — 270 rutas totales; **40 rutas de Madrid** con prefijo `10`, líneas `C1`, `C2`, `C2c`, `C3`, `C4`, `C4a`, `C4b`, `C5`, `C7`, `C8a`, `C8b`, `C9`, `C10`)
-  - `shapes.txt` (4,22 MB)
-  - `stops.txt` (174,3 KB — 1.151 paradas totales)
-  - `stop_times.txt` (275,5 MB descomprimido)
-  - `transfers.txt` (3,0 KB)
-  - `trips.txt` (19,96 MB — 132.155 viajes totales; **32.832 viajes de Madrid**)
-- **Hallazgo crítico de formato:** En `routes.txt`, los valores de `route_id` (ej. `'10T0001C1  '`) y `route_short_name` (ej. `'C1  '`) contienen **espacios de relleno al final**. Todo parser debe aplicar `.trim()` al leer columnas CSV.
+### 2.1 `vehicle_positions`
+- **URLs:** `https://gtfsrt.renfe.com/vehicle_positions.json` (~68–81 KB) y `.pb` (~18 KB).
+- **Campos reales observados:** `trip.tripId`, `position.latitude`, `position.longitude`, `currentStatus` (`INCOMING_AT`, `IN_TRANSIT_TO`, `STOPPED_AT`), `stopId`, `timestamp`, `vehicle.id`, `vehicle.label`. **No incluye `routeId`, `directionId`, `bearing` ni `speed`**.
+- **Vínculo con GTFS estático de Madrid (`Sample 00`, `23:03:33` CET):**
+  - `vehicle_positions` **sí trae `tripId`** en todas las entidades (ej. `"1061L20516C4b"`).
+  - **Tasa de coincidencia con `trips.txt` de Madrid:** **`80 / 80` (`100,0 %`)** de los vehículos cuya `stopId` pertenece a Madrid enlazan directamente por `tripId` con `trips.txt` (`0` vehículos de Madrid sin `tripId` reconocido).
+  - Ese enlace aporta `route_id` (línea) y `direction_id` (sentido), imprescindibles para proyectar sobre la vía correcta.
+  - `vehicle.label` tiene formato `"{linea}-{tren}-PLATF.({via})"` (ej. `"C4b-20516-PLATF.(2)"`) o `"{linea}-{tren}"` sin vía (ej. `"C2-75640"`). **La vía solo se muestra cuando `PLATF.(...)` está presente.**
 
-### 2.2 Listado de estaciones de Cercanías Madrid
-- **Dataset:** `estaciones-cercanias-madrid`
-- **URLs verificadas:**
-  - CSV: `https://data.renfe.com/dataset/0b763a1a-860d-4346-8818-765d2559248f/resource/daa68d9b-77cf-4024-890f-285d31184c5a/download/listado-estaciones-cercanias-madrid.csv` (`14.853` bytes, 94 líneas = cabecera + 93 estaciones)
-  - XLSX: `https://data.renfe.com/dataset/0b763a1a-860d-4346-8818-765d2559248f/resource/a5e5746b-49ba-4276-b154-c8770995d5cb/download/listado-estaciones-cercanias-madrid.xlsx`
-- **Formato CSV:** Separador `;`, coma decimal `,` en `LATITUD` y `LONGITUD`, columnas `CÓDIGO;DESCRIPCION;LATITUD;LONGITUD;DIRECCIÓN;C.P.;POBLACION;PROVINCIA;Fichas;Túneles lavado`.
-- **Licencia verificada:** `CC-BY-4.0` (*Creative Commons Attribution 4.0*).
+### 2.2 `trip_updates`
+- **URLs:** `https://gtfsrt.renfe.com/trip_updates.json` (~76 KB) y `.pb` (~14 KB).
+- **Campos reales observados:** `trip.tripId`, `trip.scheduleRelationship` (`SCHEDULED` o `CANCELED`), `stopTimeUpdate[]` (habitualmente 1 parada próxima con `stopId` y `arrival.time` en Unix segundos) y `vehicle.wheelchairAccessible` (opcional).
+- **No incluye campo `delay` directo ni `departure`.**
+
+### 2.3 `alerts`
+- **URLs:** `https://gtfsrt.renfe.com/alerts.json` (~58 KB) y `.pb` (~29 KB).
+- **Campos reales observados:** `activePeriod[]`, `informedEntity[]` (`stopId` y/o `routeId`), `descriptionText.translation[]`.
+
+---
+
+## 3. Cálculo del retraso (especificación y prueba manual)
+
+Al no existir campo `delay` en `trip_updates.json`, el retraso se calcula así:
+1. **Zona horaria:** Todas las horas teóricas de `stop_times.txt` están en **`Europe/Madrid`** (CET `UTC+1` / CEST `UTC+2`).
+2. **Horas `>= 24:00:00`:** En `stop_times.txt` de Madrid hay **`4.106` registros con hora `>= 24:00:00`** (ej. `1061L19788C5` en parada `37001` a las `24:02:00`). Pertenecen al **día de servicio anterior**: si un tren circula de madrugada con `arrival_time >= 24:00:00`, su fecha base de servicio (`service_date`) es `fecha_actual - 1 día`.
+3. **Cambio de hora (DST):** Según la especificación GTFS, la hora de servicio se referencia al **mediodía local del `service_date` menos 12 horas**. En días sin cambio horario equivale a las `00:00` locales; en domingos de cambio de hora (marzo/octubre), sumar `H:MM:SS` desde `mediodía_local - 12 h` mantiene el instante UTC exacto sin desvío de ±1 h.
+4. **`calendar.txt` y `calendar_dates.txt`:** El ZIP actual (`fomento_transit.zip`) contiene `calendar.txt` (`68,1 KB`) y **no incluye `calendar_dates.txt`**, aunque el parser soportará ambos archivos si `calendar_dates.txt` aparece en futuras publicaciones (`exception_type=1` añade servicio, `2` suprime).
+5. **Viajes cancelados y añadidos:**
+   - Si `trip.scheduleRelationship === "CANCELED"`, el viaje se marca explícitamente como **Cancelado** y no se calcula retraso numérico.
+   - Si apareciera `ADDED` (no observado en las muestras, pero previsto en GTFS-RT), se mostraría el `arrival.time` en directo sin comparación teórica (etiquetado sin retraso programado).
+
+### Prueba manual con 3 viajes reales (`Sample 00`, `2026-12-28` CET `UTC+1`)
+
+| `tripId` | Línea y recorrido | Parada (`stopId`) | `arrival.time` real (Unix -> `Europe/Madrid`) | `arrival_time` teórico (`stop_times.txt`) | Retraso calculado |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `1061L20516C4b` | `C4b` Colmenar Viejo - Parla | `18002` (Madrid-Nuevos Ministerios) | `1798495560` -> `2026-12-28 23:06:00+01:00` | `23:05:00` | **`+60 s` (`+1 min`)** |
+| `1061L75168C10` | `C10` Villalba - Aeropuerto-T4 | `18004` (Delicias) | `1798495620` -> `2026-12-28 23:07:00+01:00` | `22:58:00` | **`+540 s` (`+9 min`)** |
+| `1061L75264C10` | `C10` Aeropuerto-T4 - Villalba | `10200` (Villalba de Guadarrama) | `1798495620` -> `2026-12-28 23:07:00+01:00` | `23:09:00` | **`-120 s` (`-2 min`, adelanto)** |
+
+---
+
+## 4. Muestras por franja horaria
+
+| Franja | Fecha / Hora | Vehículos Madrid | % con vía (`PLATF.`) | % con `trip_update` | Estado |
+| :--- | :--- | :---: | :---: | :---: | :--- |
+| **Noche laborable** | `2026-12-28 23:03:33` CET | `80` (de `198` nac.) | `73,8 %` (`59/80`) | `100,0 %` (`80/80`) | **Verificado** (`vp_00`/`tu_00`) |
+| **Hora punta mañana** | — | — | — | — | **No probado** *(sesión ejecutada a las 23:03 CET; pendiente capturar en franja 07:30–09:30)* |
+| **Hora punta tarde** | — | — | — | — | **No probado** *(sesión ejecutada a las 23:03 CET; pendiente capturar en franja 18:00–20:00)* |
+| **Fin de semana** | — | — | — | — | **No probado** *(sesión ejecutada en lunes laborable; pendiente capturar en sábado/domingo)* |
+
+---
+
+## 5. Cifras del GTFS estático y catálogo de estaciones (`data.renfe.com`)
+
+- **GTFS estático (`horarios-cercanias`):** `https://ssl.renfe.com/ftransit/Fichero_CER_FOMENTO/fomento_transit.zip` (`15.775.232` bytes, `Last-Modified: Mon, 28 Dec 2026 10:44:55 GMT`, licencia **`CC-BY-4.0`**).
+- **Normalización obligatoria:** `route_id` y `route_short_name` en `routes.txt` contienen espacios finales (ej. `'10T0001C1  '`, `'C1  '`). Se aplica `.trim()` al indexar.
+
+### ¿Qué son las 40 rutas de Madrid (`route_id` prefijo `10`)?
+No son 40 líneas independientes, sino **13 denominaciones comerciales** de Cercanías Madrid desdobladas por **sentido** (ida/vuelta) y **sub-recorridos / servicios parciales** (no hay otras redes mezcladas):
+- `C1` (2): Príncipe Pío <-> Aeropuerto-T4.
+- `C2` (3): Guadalajara <-> Chamartín y Atocha -> Guadalajara.
+- `C2c` (2): servicio CIVIS Guadalajara <-> Chamartín.
+- `C3` (2): Chamartín <-> Aranjuez.
+- `C4` (2), `C4a` (2), `C4b` (2): Chamartín <-> Parla, Alcobendas-S.S. de los Reyes <-> Parla, Colmenar Viejo <-> Parla.
+- `C5` (4): Móstoles El Soto <-> Humanes (2) y Atocha <-> Fuenlabrada (2).
+- `C7` (6): Príncipe Pío <-> Chamartín (2), Príncipe Pío <-> Atocha (2), Chamartín <-> Alcalá de Henares (2).
+- `C8a` (4): El Escorial <-> Chamartín / Atocha / variantes parciales.
+- `C8b` (4): Cercedilla <-> Chamartín / variantes parciales.
+- `C9` (2): Cercedilla <-> Cotos.
+- `C10` (5): Villalba <-> Aeropuerto-T4 (2), Torrelodones <-> Chamartín (2), Príncipe Pío -> El Escorial (1).
+
+### Diferencia entre 93 y 95 estaciones
+- El CSV oficial `estaciones-cercanias-madrid.csv` (`CC-BY-4.0`, separador `;`, coma decimal) contiene **93** filas.
+- El GTFS estático (`stop_times.txt` de rutas de Madrid) y `red-madrid.json` de `cercanias-sim` contienen exactamente las mismas **95** estaciones (`93 + 4 - 2 = 95`):
+  - **4 estaciones presentes en GTFS / `cercanias-sim` y ausentes en el CSV de Madrid:**
+    1. `10204` — Zarzalejo (`C8a`)
+    2. `10205` — Robledo de Chavela (`C8a`)
+    3. `10206` — Santa María de la Alameda-Peguerinos (`C8a`)
+    4. `70005` — Vallecas (código activo en GTFS)
+  - **2 códigos presentes en el CSV de Madrid y no usados en `stop_times.txt` del GTFS:**
+    1. `35701` — `MENDEZ ALVARO` (código duplicado/antiguo frente a los códigos activos `18003`/`35001` en GTFS)
+    2. `70001` — `VALLECAS` (código antiguo sustituido por `70005` en GTFS)
