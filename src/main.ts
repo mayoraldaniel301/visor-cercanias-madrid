@@ -170,21 +170,23 @@ function render(): void {
           />
           <button id="btn-nearby" class="btn" type="button">Cercanas</button>
         </div>
-        ${
-          acResults.length > 0
-            ? `<div class="autocomplete" role="listbox">
-                ${acResults
-                  .map(
-                    (it) => `
-                  <button class="autocomplete-item" type="button" data-kind="${it.kind}" data-id="${it.id}">
-                    <span>${it.label}</span>
-                    <span class="sub">${it.sublabel}</span>
-                  </button>`
-                  )
-                  .join("")}
-              </div>`
-            : ""
-        }
+        <div id="ac-host">
+          ${
+            acResults.length > 0
+              ? `<div class="autocomplete" role="listbox">
+                  ${acResults
+                    .map(
+                      (it) => `
+                    <button class="autocomplete-item" type="button" data-kind="${it.kind}" data-id="${it.id}">
+                      <span>${it.label}</span>
+                      <span class="sub">${it.sublabel}</span>
+                    </button>`
+                    )
+                    .join("")}
+                </div>`
+              : ""
+          }
+        </div>
         ${state.geoMessage ? `<div class="sub">${state.geoMessage}</div>` : ""}
         ${
           state.nearest.length > 0
@@ -277,34 +279,51 @@ function render(): void {
     </main>
   `;
 
+  const bindAutocompleteClicks = () => {
+    root.querySelectorAll<HTMLButtonElement>(".autocomplete-item").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const kind = btn.dataset.kind;
+        const id = btn.dataset.id ?? "";
+        if (kind === "station" && INDEX.stops[id]) {
+          state.stationId = id;
+          state.lineFilter = null;
+        } else if (kind === "line") {
+          state.lineFilter = id;
+        }
+        state.searchQuery = "";
+        syncUrl();
+        recomputeDepartures();
+        render();
+      });
+    });
+  };
+
   // Event listeners
   const searchEl = document.getElementById("station-search") as HTMLInputElement | null;
   searchEl?.addEventListener("input", (e) => {
     state.searchQuery = (e.target as HTMLInputElement).value;
-    render();
-    const restored = document.getElementById("station-search") as HTMLInputElement | null;
-    if (restored) {
-      restored.focus();
-      restored.setSelectionRange(state.searchQuery.length, state.searchQuery.length);
+    const acHost = document.getElementById("ac-host");
+    if (acHost) {
+      const nextAc = state.searchQuery ? searchCatalog(CATALOG, state.searchQuery, 8) : [];
+      acHost.innerHTML =
+        nextAc.length > 0
+          ? `<div class="autocomplete" role="listbox">
+              ${nextAc
+                .map(
+                  (it) => `
+                <button class="autocomplete-item" type="button" data-kind="${it.kind}" data-id="${it.id}">
+                  <span>${it.label}</span>
+                  <span class="sub">${it.sublabel}</span>
+                </button>`
+                )
+                .join("")}
+            </div>`
+          : "";
+      bindAutocompleteClicks();
     }
   });
 
-  root.querySelectorAll<HTMLButtonElement>(".autocomplete-item").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const kind = btn.dataset.kind;
-      const id = btn.dataset.id ?? "";
-      if (kind === "station" && INDEX.stops[id]) {
-        state.stationId = id;
-        state.lineFilter = null;
-      } else if (kind === "line") {
-        state.lineFilter = id;
-      }
-      state.searchQuery = "";
-      syncUrl();
-      recomputeDepartures();
-      render();
-    });
-  });
+  bindAutocompleteClicks();
 
   document.getElementById("btn-nearby")?.addEventListener("click", () => {
     if (!navigator.geolocation) {
