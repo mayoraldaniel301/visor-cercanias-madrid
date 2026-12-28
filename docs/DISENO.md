@@ -35,7 +35,7 @@ Colores propios inspirados en la convención cromática de Cercanías Madrid (`r
 | `C2c` | `#1E40AF` | `#FFFFFF` | `8,72:1` (AAA) | Código `C2c` + etiqueta `CIVIS` | Propio (ajustado AA) |
 | `C3` | `#7E22CE` | `#FFFFFF` | `7,48:1` (AAA) | Código `C3` + barra sólida | Propio (ajustado AA) |
 | `C4` | `#FACC15` | `#0B1B36` | `11,8:1` (AAA) | Código `C4` + barra sólida | Propio (ajustado AA) |
-| `C4a` | `#C2410C` | `#FFFFFF` | `5,18:1` (AA) | Código `C4a` + borde discontinuo / `Alcobendas` | Propio (distinguible de `C4`/`C4b`) |
+| `C4a` | `#F97316` | `#0B1B36` | `6,20:1` (AA) | Código `C4a` + borde discontinuo / `Alcobendas` | Propio (naranja vivo, legible en claro y oscuro) |
 | `C4b` | `#BE185D` | `#FFFFFF` | `5,61:1` (AA) | Código `C4b` + doble borde / `Colmenar` | Propio (distinguible de `C4`/`C4a`) |
 | `C5` | `#15803D` | `#FFFFFF` | `5,13:1` (AA) | Código `C5` + barra sólida | Propio (ajustado AA) |
 | `C7` | `#0F766E` | `#FFFFFF` | `5,45:1` (AA) | Código `C7` + barra sólida | Propio (ajustado AA) |
@@ -78,6 +78,6 @@ Colores propios inspirados en la convención cromática de Cercanías Madrid (`r
 ---
 
 ## 4. Especificación del tren 3D y mapa (Etapas 2–3)
-- Modelo genérico propio (`<= 5.000` triángulos/tren, instancing, LOD a sprite/cápsula en zoom bajo, alternativa 2D si no alcanza FPS), sin serie inventada ni logotipos de Renfe.
+- Modelo genérico propio (`<= 5.000` triángulos/tren, instancing, LOD a sprite/cápsula en zoom bajo, alternativa 2D si no alcanza FPS), sin serie inventada ni logotipos de Renfe. Como silueta provisional previa al 3D/sprites se usa una vista cenital reconocible de tren (cabina y ventanillas) orientada por la tangente de la vía; el punto de «posición estimada» representa la coordenada calculada sobre la polilínea entre reportes reales.
 - Cada coche sigue la polilínea con su posición y tangente a escala real; túneles con banda discontinua, bocas y tren atenuado.
 - Medición de FPS en 3 dispositivos (`60 s`, con y sin 3D; SwiftShader no cuenta como GPU).

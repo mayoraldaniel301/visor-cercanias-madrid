@@ -16,8 +16,23 @@ const API_BASE =
   "https://visor-cercanias-madrid-api.mayoraldaniel301.workers.dev";
 
 const DEFAULT_STATION_ID = "18000"; // Madrid-Atocha Cercanías
-const LIGHT_BADGE_LINES = new Set(["C1", "C5", "C9", "C10"]);
 const MIN_POLL_INTERVAL_MS = 20_000;
+
+const LINE_PALETTE: Record<string, { bg: string; fg: string }> = {
+  C1: { bg: "#DC2626", fg: "#FFFFFF" },
+  C2: { bg: "#1D4ED8", fg: "#FFFFFF" },
+  C2c: { bg: "#1E40AF", fg: "#FFFFFF" },
+  C3: { bg: "#7E22CE", fg: "#FFFFFF" },
+  C4: { bg: "#FACC15", fg: "#0B1B36" },
+  C4a: { bg: "#F97316", fg: "#0B1B36" },
+  C4b: { bg: "#BE185D", fg: "#FFFFFF" },
+  C5: { bg: "#15803D", fg: "#FFFFFF" },
+  C7: { bg: "#0F766E", fg: "#FFFFFF" },
+  C8a: { bg: "#334155", fg: "#FFFFFF" },
+  C8b: { bg: "#475569", fg: "#FFFFFF" },
+  C9: { bg: "#B45309", fg: "#FFFFFF" },
+  C10: { bg: "#4D7C0F", fg: "#FFFFFF" },
+};
 
 let lastFetchMs = 0;
 let pollTimer: number | null = null;
@@ -182,14 +197,12 @@ async function refreshLiveFeed(force = false): Promise<void> {
   render();
 }
 
-function formatDelayLabel(dep: StationDeparture): string {
-  if (dep.canceled) return "✕ Cancelado";
-  if (dep.skipped) return "⊘ Sin parada";
-  if (dep.delaySec === null) return "";
+function formatDelayInfo(dep: StationDeparture): { cls: string; text: string } | null {
+  if (dep.canceled || dep.skipped || dep.delaySec === null) return null;
   const min = Math.round(dep.delaySec / 60);
-  if (min > 0) return `▲ +${min} min`;
-  if (min < 0) return `▼ ${min} min`;
-  return "✓ En hora";
+  if (min > 0) return { cls: "dep-delay-warn", text: `▲ +${min} min` };
+  if (min < 0) return { cls: "dep-delay-early", text: `▼ ${min} min` };
+  return { cls: "dep-delay-early", text: "✓ En hora" };
 }
 
 function sourceBadge(dep: StationDeparture): { cls: string; text: string } {
@@ -200,9 +213,8 @@ function sourceBadge(dep: StationDeparture): { cls: string; text: string } {
   return { cls: "scheduled", text: "◷ Horario, no en directo" };
 }
 
-function badgeStyle(line: string, colorHex: string): string {
-  const fg = LIGHT_BADGE_LINES.has(line) ? "#0f172a" : "#ffffff";
-  return `background:#${colorHex || "475569"};color:${fg}`;
+function lineColors(line: string, fallbackHex: string): { bg: string; fg: string } {
+  return LINE_PALETTE[line] ?? { bg: `#${fallbackHex || "334155"}`, fg: "#FFFFFF" };
 }
 
 function renderStatusPill(): string {
@@ -266,14 +278,12 @@ function render(): void {
           <input
             id="station-search"
             type="search"
-            placeholder="Buscar estación o línea (ej. Atocha, Chamartin, C4b)..."
+            placeholder="Buscar estación o línea (ej. Atocha, Chamartin, C4a)..."
             value="${state.searchQuery.replace(/"/g, "&quot;")}"
             autocomplete="off"
             aria-label="Buscar estación o línea de Cercanías Madrid"
           />
-          <button id="btn-nearby" class="btn" type="button" aria-label="Buscar estaciones cerca de mí con ubicación local">
-            Cerca de mí
-          </button>
+          <button id="btn-nearby" class="btn" type="button" aria-label="Buscar estaciones cerca de mí con ubicación local">Cerca de mí</button>
         </div>
         <div id="ac-host">
           ${
@@ -313,20 +323,23 @@ function render(): void {
           <div class="sub">Código ${state.stationId} · Líneas: ${stop?.lines.join(", ") ?? "—"}</div>
         </div>
         <button id="btn-share" class="btn" type="button" aria-label="Copiar enlace compartible">
-          ${state.copyMessage ?? "Copiar enlace"}
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+          <span>${state.copyMessage ?? "Copiar enlace"}</span>
         </button>
       </section>
 
       ${
         stop && stop.lines.length > 0
-          ? `<div class="line-chips" role="group" aria-label="Filtrar por línea">
-              <button class="chip ${!state.lineFilter ? "active" : ""}" data-line="" type="button">Todas</button>
-              ${stop.lines
-                .map(
-                  (ln) =>
-                    `<button class="chip ${state.lineFilter === ln ? "active" : ""}" data-line="${ln}" type="button">${ln}</button>`
-                )
-                .join("")}
+          ? `<div class="chips-wrap">
+              <div class="line-chips" role="group" aria-label="Filtrar por línea">
+                <button class="chip ${!state.lineFilter ? "active" : ""}" data-line="" type="button">Todas</button>
+                ${stop.lines
+                  .map(
+                    (ln) =>
+                      `<button class="chip ${state.lineFilter === ln ? "active" : ""}" data-line="${ln}" type="button">${ln}</button>`
+                  )
+                  .join("")}
+              </div>
             </div>`
           : ""
       }
@@ -338,27 +351,30 @@ function render(): void {
             : state.departures
                 .map((dep) => {
                   const badge = sourceBadge(dep);
-                  const delayTxt = formatDelayLabel(dep);
+                  const delayInfo = formatDelayInfo(dep);
+                  const lc = lineColors(dep.line, dep.color);
                   return `
                   <button
                     type="button"
                     class="dep-card ${state.selectedTrainId === dep.tripId ? "selected" : ""}"
+                    style="--line-color:${lc.bg}"
                     data-trip="${dep.tripId}"
+                    title="Línea ${dep.line} hacia ${dep.headsign}"
                     aria-label="Línea ${dep.line} destino ${dep.headsign}, ${dep.canceled ? "cancelado" : `en ${dep.minutesAway} minutos`}, ${badge.text}"
                   >
-                    <div class="line-badge" style="${badgeStyle(dep.line, dep.color)}">${dep.line}</div>
-                    <div class="dep-main">
+                    <div class="dep-left">
+                      <span class="line-badge" style="background:${lc.bg};color:${lc.fg}">${dep.line}</span>
+                      <div class="dep-hacia">hacia</div>
                       <div class="dep-dest">${dep.headsign}</div>
-                      <div class="dep-meta">
-                        <span class="tag ${badge.cls}">${badge.text}</span>
-                        ${dep.platform ? `<span>Vía ${dep.platform}</span>` : ""}
-                        ${delayTxt && !dep.canceled && !dep.skipped ? `<span class="tabular">${delayTxt}</span>` : ""}
-                        <span class="tabular">Prog. ${formatHm(dep.scheduledUnix)}</span>
-                      </div>
                     </div>
-                    <div class="dep-time tabular">
+                    <div class="dep-mid tabular">
                       <div class="dep-min">${dep.canceled ? "—" : `${dep.minutesAway} min`}</div>
-                      <div class="sub">${formatHm(dep.expectedUnix)}</div>
+                      <div class="dep-prog">prog. ${formatHm(dep.scheduledUnix)}</div>
+                    </div>
+                    <div class="dep-right">
+                      ${delayInfo ? `<span class="${delayInfo.cls} tabular">${delayInfo.text}</span>` : ""}
+                      ${dep.platform ? `<span class="dep-via">Vía ${dep.platform}</span>` : ""}
+                      <span class="tag ${badge.cls}">${badge.text}</span>
                     </div>
                   </button>`;
                 })
