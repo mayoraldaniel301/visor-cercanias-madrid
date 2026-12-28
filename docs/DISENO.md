@@ -1,77 +1,68 @@
-# Sistema de Diseño y Especificación Visual (`docs/DISENO.md`)
+# Sistema de Diseño v2 (`docs/DISENO.md`)
 
-> **Identidad propia:** Diseño original, sin relación con Renfe ni Adif. No reproduce la interfaz, textos, iconos, ilustraciones ni modelos de Trayecto Madrid, Mi Tren, Raíltrack ni Renfe. Cero logotipos o imágenes de Renfe.
+> **Identidad propia:** Diseño original basado en las maquetas de referencia en [`docs/diseno/`](diseno/) ([principal clara](diseno/referencia-principal-claro.jpg), [principal oscura](diseno/referencia-principal-oscuro.jpg) y [«Ver llegar»](diseno/referencia-ver-llegar.jpg)). No copia Trayecto Madrid, Mi Tren, Raíltrack ni Renfe. Cero logotipos de Renfe.
+> **Nota de datos:** Los minutos, retrasos y vías mostrados en las maquetas son de ejemplo; en la app proceden siempre del feed real o GTFS teórico etiquetado.
 
 ---
 
-## 1. Tokens de diseño
+## 1. Tokens extraídos de las maquetas de referencia
 
-### 1.1 Paleta de colores (Modo Oscuro y Modo Claro, contraste >= WCAG AA)
+### 1.1 Paleta de colores (Claro y Oscuro)
 
-| Token | Oscuro (`[data-theme="dark"]`) | Claro (`[data-theme="light"]`) | Uso |
+| Token | Modo Claro (`[data-theme="light"]`) | Modo Oscuro (`[data-theme="dark"]`) | Uso |
 | :--- | :--- | :--- | :--- |
-| `--bg` | `#0d1117` | `#f8fafc` | Fondo principal |
-| `--surface` | `#161b22` | `#ffffff` | Tarjetas y buscador |
-| `--surface-2` | `#21262d` | `#f1f5f9` | Botones secundarios y autocompletado |
-| `--border` | `#30363d` | `#cbd5e1` | Bordes de tarjetas y controles |
-| `--text` | `#f0f6fc` | `#0f172a` | Texto principal (ratio > 12:1) |
-| `--muted` | `#9ca3af` | `#475569` | Texto secundario (ratio >= 4.6:1 AA) |
-| `--accent` | `#38bdf8` | `#0284c7` | Foco teclado y elemento activo |
-| `--live` / `--live-bg` | `#4ade80` / `rgba(34,197,94,0.16)` | `#15803d` / `#dcfce7` | Estado «En directo» |
-| `--warn` / `--warn-bg` | `#fbbf24` / `rgba(245,158,11,0.18)` | `#b45309` / `#fef3c7` | «Retraso propagado» / «Horario, no en directo» |
-| `--danger` / `--danger-bg` | `#f87171` / `rgba(239,68,68,0.20)` | `#b91c1c` / `#fee2e2` | «Cancelado» / «Sin parada» / Error |
+| `--bg` | `#F8FAFC` | `#071118` | Fondo general / lienzo del mapa |
+| `--surface` | `#FFFFFF` | `#0E1A24` | Bottom sheet y tarjeta «Ver llegar» |
+| `--surface-card` | `#FFFFFF` | `#11212E` | Tarjeta de salida individual |
+| `--surface-float` | `#FFFFFF` | `#0D1B26` | Barra de búsqueda y píldoras flotantes |
+| `--border` | `#E2E8F0` | `#1E3547` | Bordes de tarjetas y chips |
+| `--text` | `#0B1B36` | `#F1F5F9` | Títulos, minutos y destino |
+| `--muted` | `#64748B` | `#94A3B8` | Código de estación, «hacia», «programado» |
+| `--brand-teal` | `#0D9488` | `#14B8A6` | Píldora «En directo», barra de progreso, foco activo |
+| `--info-bg` / `--info-fg` | `#E6F7F5` / `#0F766E` | `#112E36` / `#5EEAD4` | Banner «Posición estimada» |
+| `--live-bg` / `--live-fg` | `#DCFCE7` / `#15803D` | `#0F3830` / `#5EEAD4` | Insignia «En directo» |
+| `--sched-bg` / `--sched-fg` | `#F1F5F9` / `#475569` | `#1A2B38` / `#CBD5E1` | Insignia «Horario, no en directo» |
+| `--delay-warn` | `#EA580C` | `#FB923C` | Retraso positivo (`+7 min`, `+2 min`) |
+| `--delay-early` | `#16A34A` | `#4ADE80` | Adelanto (`-1 min`) |
 
 ### 1.2 Colores de línea `C1–C10`
-Fuente documentada: columna `route_color` de `routes.txt` en `fomento_transit.zip` (Renfe, **CC BY 4.0**), con ajuste de contraste para el texto de la insignia (`#ffffff` o `#0f172a` según luminancia):
+Fuente: `routes.txt` (`route_color`) de Renfe (`CC BY 4.0`) + ajuste de contraste AA para texto en insignia:
+- `C1`: `#D82626` / `#75B6E0` (en maqueta `#DC2626` rojo / `#2563EB` C2 / `#7C3AED` C3 / `#FACC15` C4 / `#EA580C` C4a / `#DB2777` C4b / `#16A34A` C5 / `#0F766E` C7 / `#C2410C` C10; se unifica con `routes.txt` garantizando contraste AA).
 
-| Línea | Hex (`route_color`) | Texto en insignia | Distinguibilidad |
-| :--- | :---: | :---: | :--- |
-| `C1` | `#75B6E0` | `#0f172a` | Azul claro |
-| `C2` / `C2c` | `#00943D` | `#ffffff` | Verde |
-| `C3` | `#952585` | `#ffffff` | Morado |
-| `C4` / `C4a` / `C4b` | `#2C2A86` | `#ffffff` | Azul marino |
-| `C5` | `#FECB00` | `#0f172a` | Amarillo |
-| `C7` | `#D82626` | `#ffffff` | Rojo |
-| `C8a` / `C8b` | `#7B7B7B` | `#ffffff` | Gris medio |
-| `C9` | `#F07F13` | `#0f172a` | Naranja |
-| `C10` | `#BCCF00` | `#0f172a` | Lima |
-
-### 1.3 Tipografía, espaciado, radios, sombras y movimiento
-- **Tipografía:** Pila del sistema (`system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`) con `font-variant-numeric: tabular-nums` en minutos y horas para evitar saltos horizontales.
-- **Escala espacial:** `4px`, `8px`, `12px`, `16px`, `24px`.
-- **Radios:** `--radius: 12px` en tarjetas/inputs, `--radius-sm: 8px` en insignias de línea, `999px` en píldoras y chips.
-- **Sombras:** `--shadow-pop: 0 12px 30px rgba(0, 0, 0, 0.35)` en desplegable de autocompletado.
-- **Movimiento:** Transiciones breves (`150ms ease`) en foco/hover; **respeto estricto de `@media (prefers-reduced-motion: reduce)`** desactivando transiciones y animaciones.
+### 1.3 Tipografía, espaciado, radios y sombras
+- **Tipografía:** `Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif` con `font-variant-numeric: tabular-nums`.
+  - Minutos grandes (`0 min`, `Llega en 3 min`): `34px–40px` peso `800`, tracking `-0.02em`.
+  - Título de estación / cabecera: `20px` peso `700`.
+  - Destino y metadatos: `14px` / `12px`.
+- **Espaciado:** escala `4px`, `8px`, `12px`, `16px`, `20px`.
+- **Radios:**
+  - Buscador flotante y chips: `999px` (píldora).
+  - Bottom sheet: `24px 24px 0 0`.
+  - Tarjetas de tren y tarjeta «Ver llegar»: `16px`–`20px`.
+  - Insignias de línea: `8px`.
+- **Sombras:**
+  - `--shadow-float`: `0 8px 24px rgba(15, 23, 42, 0.10)` (oscuro: `0 8px 24px rgba(0, 0, 0, 0.45)`).
+  - `--shadow-sheet`: `0 -8px 28px rgba(15, 23, 42, 0.10)` (oscuro: `0 -8px 28px rgba(0, 0, 0, 0.55)`).
+  - `--shadow-card`: `0 2px 10px rgba(15, 23, 42, 0.06)` (oscuro: `none` con borde `#1E3547`).
 
 ---
 
-## 2. Disposición móvil vertical primero y accesibilidad
+## 2. Adaptación a `390x844` y `360x740` y accesibilidad
 - **Móvil vertical (`390x844` y `360x740`):**
-  - Barra legal superior permanente -> cabecera con estado + selector Claro/Oscuro -> **buscador arriba** -> cabecera de estación y filtros -> **tarjetas de trenes abajo**, sin solapamientos ni elementos tapados.
-  - **Objetivos táctiles `>= 44 px`:** Todos los botones (`Cercanas`, `Claro/Oscuro`, `Copiar enlace`), chips de línea, elementos del autocompletado y tarjetas de tren tienen `min-height: 44px`.
-- **Escritorio (`>= 900px`):** Contenedor centrado (`max-width: 820px` en Etapa 1a; layout mapa + panel lateral en Etapa 2).
-- **Accesibilidad (WCAG AA):**
-  - **Nunca solo color:** Cada estado y retraso combina **icono textual + etiqueta + color** (`● En directo`, `⏱ Retraso propagado (estimado)`, `◷ Horario, no en directo`, `✕ Cancelado`, `⊘ Sin parada`, `▲ +9 min`).
-  - Etiquetas `aria-label`, `role="listbox"`, `aria-live="polite"` en el estado del feed y foco visible `:focus-visible`.
+  - Buscador flotante + «Cerca de mí» arriba (`top: 12px`), píldora de estado y fila horizontal deslizable de chips `Todas / C1..C10` debajo.
+  - Área de mapa en la mitad superior (~38–42 % de alto en `360x740` y ~42–46 % en `390x844`).
+  - Bottom sheet fijo abajo con las próximas salidas, sin botones circulares vacíos ni solapamientos, objetivos táctiles `>= 44 px`.
+- **Accesibilidad:** Contraste >= WCAG AA, iconos + texto en retrasos/estados, `prefers-reduced-motion: reduce`, etiquetas ARIA.
 
 ---
 
-## 3. Estados explícitos de la interfaz
-1. **Carga inicial:** Esqueleto/mensaje *«Consultando datos en directo de Renfe...»* mientras llega `/api/live`.
-2. **En directo:** Píldora verde con icono `●` y texto *«En directo · Último dato: HH:MM:SS»*.
-3. **Feed desactualizado (`> 90 s`) o error de red:** Píldora ámbar con icono `◷` y texto *«Horario, no en directo · Feed desactualizado / Error de conexión — mostrando horarios teóricos GTFS»*.
-4. **Sin conexión (`offline`):** Aviso explícito *«Sin conexión a internet · Horario, no en directo (datos teóricos locales)»*.
+## 3. Prototipos estáticos (Rediseño v2)
+- [`docs/diseno/prototipo-claro.html`](diseno/prototipo-claro.html) — Prototipo interactivo claro (Principal + Ver llegar, selector `390x844` / `360x740`).
+- [`docs/diseno/prototipo-oscuro.html`](diseno/prototipo-oscuro.html) — Prototipo interactivo oscuro (Principal + Ver llegar, selector `390x844` / `360x740`).
 
 ---
 
-## 4. Especificación del tren 3D y mapa (implementación en Etapas 2–3)
-- **Modelo genérico propio:** Tren de Cercanías procedural (sin copia ni logotipos de Renfe) con **cabina frontal, ventanillas laterales y librea con el color de su línea**.
-- **Sin datos inventados:** El feed GTFS-RT no informa de la serie ni de la composición del tren; por tanto, **nunca** se mostrará «Serie X» ni un número de coches como hecho. Si se dibuja una composición típica (p. ej. 3–6 coches), se indicará explícitamente como **ilustrativa**.
-- **Licencia:** Modelo procedural propio en Three.js/WebGL o activo con licencia verificada (`CC0` / `CC-BY`) documentada en `docs/CREDITOS.md`. Prohibido usar modelos de Sketchfab sin licencia verificada y descarga habilitada.
-- **Presupuesto y LOD:**
-  - `<= 5.000` triángulos por tren completo.
-  - **Instancing** para coches/ventanillas repetidos.
-  - **LOD por zoom:** 3D solo a zoom cercano (`>= 15`); **sprite o cápsula 2D** a zoom medio/bajo; **alternativa 2D automática** si el dispositivo no alcanza el objetivo de FPS.
-- **Geometría sobre vía:** Cada coche sigue la polilínea con su propia posición y tangente a escala real (metros) y con offset lateral por sentido.
-- **Túneles:** Banda discontinua propia, bocas de túnel marcadas y tren atenuado visualmente al circular bajo tierra.
-- **Medición de rendimiento (Etapas 3 y 5):** `60 s` en **3 dispositivos** (PC con GPU, portátil con gráfica integrada y móvil medio), con y sin 3D, reportando FPS medio y p5 y condiciones exactas (*SwiftShader no cuenta como GPU*).
+## 4. Especificación del tren 3D y mapa (Etapas 2–3)
+- Modelo genérico propio (`<= 5.000` triángulos/tren, instancing, LOD a sprite/cápsula en zoom bajo, alternativa 2D si no alcanza FPS), sin serie inventada ni logotipos de Renfe.
+- Cada coche sigue la polilínea con su posición y tangente a escala real; túneles con banda discontinua, bocas y tren atenuado.
+- Medición de FPS en 3 dispositivos (`60 s`, con y sin 3D; SwiftShader no cuenta como GPU).

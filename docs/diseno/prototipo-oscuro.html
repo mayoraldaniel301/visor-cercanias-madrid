@@ -1,0 +1,436 @@
+<!doctype html>
+<html lang="es" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Prototipo Oscuro — Visor Cercanías Madrid v2</title>
+  <style>
+    :root {
+      --bg: #071118;
+      --surface: #0e1a24;
+      --surface-card: #11212e;
+      --surface-float: #0d1b26;
+      --border: #1e3547;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --brand-teal: #14b8a6;
+      --info-bg: #112e36;
+      --info-fg: #5eead4;
+      --live-bg: #0f3830;
+      --live-fg: #5eead4;
+      --sched-bg: #1a2b38;
+      --sched-fg: #cbd5e1;
+      --delay-warn: #fb923c;
+      --delay-early: #4ade80;
+      --shadow-float: 0 8px 24px rgba(0, 0, 0, 0.45);
+      --shadow-sheet: 0 -8px 28px rgba(0, 0, 0, 0.55);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: #020617;
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 16px;
+      gap: 12px;
+    }
+    .preview-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      padding: 8px 12px;
+      border-radius: 999px;
+      font-size: 13px;
+    }
+    .preview-bar button {
+      border: 1px solid var(--border);
+      background: var(--surface-card);
+      color: var(--text);
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .preview-bar button.active {
+      background: var(--brand-teal);
+      color: #042f2e;
+      border-color: var(--brand-teal);
+    }
+    .phone {
+      width: 390px;
+      height: 844px;
+      background: var(--bg);
+      border-radius: 32px;
+      overflow: hidden;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+      border: 6px solid #1e293b;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+    }
+    .phone.compact { width: 360px; height: 740px; }
+    .view { display: none; flex-direction: column; height: 100%; position: relative; }
+    .view.active { display: flex; }
+
+    /* MAPA PRINCIPAL */
+    .map-area {
+      position: relative;
+      flex: 1;
+      min-height: 240px;
+      background: radial-gradient(circle at 50% 60%, #0d2230 0%, #071118 100%);
+      overflow: hidden;
+    }
+    .map-svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+    .top-overlay {
+      position: relative;
+      z-index: 5;
+      padding: 12px 12px 0;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .search-row { display: flex; gap: 8px; }
+    .search-pill {
+      flex: 1;
+      min-height: 44px;
+      background: var(--surface-float);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      box-shadow: var(--shadow-float);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 0 14px;
+      font-size: 14px;
+      color: var(--muted);
+    }
+    .near-btn {
+      min-height: 44px;
+      padding: 0 14px;
+      border-radius: 999px;
+      border: 1px solid var(--brand-teal);
+      background: var(--surface-float);
+      box-shadow: var(--shadow-float);
+      color: var(--info-fg);
+      font-weight: 700;
+      font-size: 13px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+    }
+    .live-pill {
+      align-self: center;
+      background: #0f3830;
+      border: 1px solid #115e59;
+      color: #ccfbf1;
+      border-radius: 999px;
+      padding: 5px 12px;
+      font-size: 12px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .chips-scroll {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      padding-bottom: 4px;
+      scrollbar-width: none;
+    }
+    .chip {
+      min-height: 32px;
+      padding: 4px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface-float);
+      font-weight: 800;
+      font-size: 12px;
+      white-space: nowrap;
+    }
+    .chip.all { border-color: var(--brand-teal); color: var(--brand-teal); }
+
+    /* BOTTOM SHEET */
+    .sheet {
+      background: var(--surface);
+      border-radius: 24px 24px 0 0;
+      box-shadow: var(--shadow-sheet);
+      border-top: 1px solid var(--border);
+      padding: 8px 14px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      z-index: 6;
+    }
+    .handle {
+      width: 36px; height: 4px; border-radius: 999px;
+      background: #334155; margin: 0 auto;
+    }
+    .station-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .station-head h2 { margin: 0; font-size: 19px; font-weight: 800; }
+    .station-code { font-size: 13px; color: var(--muted); }
+    .head-actions { display: flex; gap: 8px; }
+    .icon-btn {
+      width: 44px; height: 44px; border-radius: 50%;
+      border: 1px solid var(--border); background: var(--surface-card);
+      display: grid; place-items: center; font-size: 16px; color: var(--text);
+    }
+    .station-lines { display: flex; flex-wrap: wrap; gap: 4px; }
+    .mini-badge {
+      padding: 2px 7px; border-radius: 6px; font-size: 11px; font-weight: 800; color: #fff;
+    }
+    .cards { display: flex; flex-direction: column; gap: 8px; }
+    .card {
+      background: var(--surface-card);
+      border-radius: 16px;
+      border: 1px solid var(--border);
+      padding: 10px 12px;
+      display: grid;
+      grid-template-columns: auto auto 1fr auto;
+      align-items: center;
+      gap: 10px;
+    }
+    .line-pill {
+      display: inline-block; padding: 5px 10px; border-radius: 8px;
+      font-size: 13px; font-weight: 800; color: #fff;
+    }
+    .mins { text-align: center; font-variant-numeric: tabular-nums; }
+    .mins strong { font-size: 32px; font-weight: 800; line-height: 1; }
+    .mins span { font-size: 13px; font-weight: 700; }
+    .card-mid { min-width: 0; }
+    .dest { font-size: 13px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .hacia { font-size: 11px; color: var(--muted); }
+    .card-right { text-align: right; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
+    .delay-warn { font-size: 12px; font-weight: 700; color: var(--delay-warn); }
+    .delay-early { font-size: 12px; font-weight: 700; color: var(--delay-early); }
+    .via { font-size: 12px; font-weight: 700; }
+    .tag-live {
+      background: var(--live-bg); color: var(--live-fg);
+      padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700;
+    }
+    .tag-sched {
+      background: var(--sched-bg); color: var(--sched-fg);
+      padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700;
+    }
+    .legal-foot {
+      text-align: center; font-size: 10px; color: var(--muted);
+      padding: 4px 8px 6px; border-top: 1px solid var(--border); background: var(--bg);
+    }
+
+    /* VISTA VER LLEGAR */
+    .vl-header {
+      background: var(--surface); padding: 10px 14px;
+      display: flex; justify-content: space-between; align-items: center;
+      border-bottom: 1px solid var(--border);
+    }
+    .vl-title { display: flex; align-items: center; gap: 10px; font-size: 18px; font-weight: 800; }
+    .star-btn {
+      width: 40px; height: 40px; border-radius: 50%; border: none;
+      background: var(--brand-teal); color: #042f2e; font-size: 18px; font-weight: 800;
+    }
+    .vl-tabs {
+      display: grid; grid-template-columns: repeat(3, 1fr); background: var(--surface);
+      border-bottom: 1px solid var(--border); text-align: center;
+    }
+    .vl-tab { padding: 10px; font-size: 16px; color: var(--muted); border-bottom: 3px solid transparent; }
+    .vl-tab.active { color: var(--brand-teal); border-bottom-color: var(--brand-teal); }
+    .vl-map {
+      flex: 1; position: relative;
+      background: radial-gradient(circle at 50% 45%, #102533 0%, #071118 100%);
+      overflow: hidden;
+    }
+    .vl-controls {
+      position: absolute; right: 12px; top: 45%;
+      display: flex; flex-direction: column; gap: 8px; z-index: 4;
+    }
+    .vl-ctrl {
+      width: 44px; height: 44px; border-radius: 12px; border: 1px solid var(--border);
+      background: var(--surface-card); color: var(--text); font-size: 18px; font-weight: 700;
+    }
+    .vl-float {
+      position: absolute; left: 14px; right: 14px; bottom: 16px;
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 20px; padding: 16px; box-shadow: var(--shadow-sheet); z-index: 5;
+    }
+    .vl-eta { font-size: 30px; font-weight: 800; margin: 6px 0 10px; }
+    .prog-track { height: 5px; background: var(--border); border-radius: 999px; position: relative; margin-bottom: 10px; }
+    .prog-fill { width: 55%; height: 100%; background: var(--brand-teal); border-radius: 999px; }
+    .prog-dot {
+      width: 14px; height: 14px; border-radius: 50%; background: var(--brand-teal);
+      position: absolute; left: 55%; top: 50%; transform: translate(-50%, -50%);
+    }
+    .vl-meta { display: flex; justify-content: space-between; font-size: 14px; font-weight: 700; margin-bottom: 10px; }
+    .est-pill {
+      background: var(--info-bg); color: var(--info-fg); border-radius: 12px;
+      padding: 10px 12px; font-size: 14px; font-weight: 700; display: flex; align-items: center; gap: 8px;
+    }
+  </style>
+</head>
+<body>
+  <div class="preview-bar">
+    <strong>Prototipo Oscuro v2</strong>
+    <button id="sz-390" class="active" onclick="setSize(390)">390×844</button>
+    <button id="sz-360" onclick="setSize(360)">360×740</button>
+    <button id="vw-main" class="active" onclick="setView('main')">Principal</button>
+    <button id="vw-vl" onclick="setView('vl')">Ver llegar</button>
+  </div>
+
+  <div id="phone" class="phone">
+    <!-- VISTA PRINCIPAL -->
+    <div id="view-main" class="view active">
+      <div class="map-area">
+        <svg class="map-svg" viewBox="0 0 390 360" preserveAspectRatio="xMidYMid slice">
+          <path d="M-10,120 Q160,180 200,250 T400,220" stroke="#ef4444" stroke-width="2.5" fill="none" opacity="0.85"/>
+          <path d="M110,60 Q180,170 200,250 T380,320" stroke="#a855f7" stroke-width="2.5" fill="none" opacity="0.85"/>
+          <path d="M260,50 Q210,170 200,250 T40,330" stroke="#3b82f6" stroke-width="2.5" fill="none" opacity="0.85"/>
+          <path d="M190,40 L200,350" stroke="#eab308" stroke-width="2.5" fill="none" opacity="0.85"/>
+          <path d="M20,260 Q160,240 390,210" stroke="#22c55e" stroke-width="2.5" fill="none" opacity="0.85"/>
+          <circle cx="195" cy="275" r="10" fill="#14b8a6" opacity="0.35"/>
+          <circle cx="195" cy="275" r="5" fill="#2dd4bf" stroke="#fff" stroke-width="1.5"/>
+          <circle cx="48" cy="148" r="8" fill="#11212e" stroke="#e2e8f0" stroke-width="1.5"/>
+          <circle cx="295" cy="175" r="8" fill="#11212e" stroke="#e2e8f0" stroke-width="1.5"/>
+          <circle cx="62" cy="252" r="8" fill="#11212e" stroke="#e2e8f0" stroke-width="1.5"/>
+          <circle cx="296" cy="285" r="8" fill="#11212e" stroke="#e2e8f0" stroke-width="1.5"/>
+        </svg>
+        <div class="top-overlay">
+          <div class="search-row">
+            <div class="search-pill"><span>🔍</span><span>Buscar estación o línea</span></div>
+            <button class="near-btn" type="button">◎ Cerca de mí</button>
+          </div>
+          <div class="live-pill"><span>En directo · Último dato 00:12</span></div>
+          <div class="chips-scroll">
+            <button class="chip all">Todas</button>
+            <button class="chip" style="color:#f87171">C1</button>
+            <button class="chip" style="color:#60a5fa">C2</button>
+            <button class="chip" style="color:#c084fc">C3</button>
+            <button class="chip" style="color:#facc15">C4</button>
+            <button class="chip" style="color:#fb923c">C4a</button>
+            <button class="chip" style="color:#f472b6">C4b</button>
+            <button class="chip" style="color:#4ade80">C5</button>
+            <button class="chip" style="color:#2dd4bf">C7</button>
+            <button class="chip" style="color:#fb923c">C10</button>
+          </div>
+        </div>
+      </div>
+
+      <section class="sheet">
+        <div class="handle"></div>
+        <div class="station-head">
+          <div>
+            <h2>Madrid-Atocha Cercanías</h2>
+            <div class="station-code">18000</div>
+          </div>
+          <div class="head-actions">
+            <button class="icon-btn" type="button" aria-label="Favorito">☆</button>
+            <button class="icon-btn" type="button" aria-label="Compartir">↗</button>
+          </div>
+        </div>
+        <div class="station-lines">
+          <span class="mini-badge" style="background:#dc2626">C1</span>
+          <span class="mini-badge" style="background:#2563eb">C2</span>
+          <span class="mini-badge" style="background:#7c3aed">C3</span>
+          <span class="mini-badge" style="background:#eab308;color:#0b1b36">C4</span>
+          <span class="mini-badge" style="background:#ea580c">C4a</span>
+          <span class="mini-badge" style="background:#db2777">C4b</span>
+          <span class="mini-badge" style="background:#16a34a">C5</span>
+          <span class="mini-badge" style="background:#0f766e">C7</span>
+          <span class="mini-badge" style="background:#c2410c">C10</span>
+        </div>
+        <div class="cards">
+          <article class="card">
+            <div><span class="line-pill" style="background:#fb7185;color:#0b1b36">C4b</span></div>
+            <div class="mins"><strong>0</strong> <span>min</span></div>
+            <div class="card-mid">
+              <div class="hacia">hacia Madrid-Atocha Cercanías</div>
+              <div class="dest" style="color:var(--delay-warn)">⏱ +7 min · <span style="color:var(--muted)">prog. 00:06</span></div>
+            </div>
+            <div class="card-right">
+              <span class="via">Vía 7</span>
+              <span class="tag-live">En directo</span>
+            </div>
+          </article>
+          <article class="card">
+            <div><span class="line-pill" style="background:#db2777">C4b</span></div>
+            <div class="mins"><strong>1</strong> <span>min</span></div>
+            <div class="card-mid"><div class="hacia">hacia Madrid-Atocha Cercanías</div></div>
+            <div class="card-right">
+              <span class="via">Vía 7</span>
+              <span class="tag-sched">Horario, no en directo</span>
+            </div>
+          </article>
+          <article class="card">
+            <div><span class="line-pill" style="background:#16a34a">C5</span></div>
+            <div class="mins"><strong>2</strong> <span>min</span></div>
+            <div class="card-mid"><div class="hacia">hacia Móstoles-El Soto</div></div>
+            <div class="card-right">
+              <span class="via">Vía 1</span>
+              <span class="delay-early">-1 min</span>
+            </div>
+          </article>
+        </div>
+      </section>
+      <div class="legal-foot">App independiente, sin relación con Renfe ni Adif · Datos: Renfe/Adif CC BY 4.0 · OpenStreetMap</div>
+    </div>
+
+    <!-- VISTA VER LLEGAR -->
+    <div id="view-vl" class="view">
+      <div class="vl-header">
+        <div class="vl-title"><span>←</span><span>Ver llegar</span></div>
+        <button class="star-btn" type="button">★</button>
+      </div>
+      <div class="vl-tabs">
+        <div class="vl-tab active">🚆</div>
+        <div class="vl-tab">🕒</div>
+        <div class="vl-tab">☰</div>
+      </div>
+      <div class="vl-map">
+        <svg viewBox="0 0 390 500" style="width:100%;height:100%">
+          <line x1="30" y1="80" x2="370" y2="420" stroke="#1e3547" stroke-width="18"/>
+          <line x1="30" y1="80" x2="370" y2="420" stroke="#fb923c" stroke-width="4" stroke-dasharray="12 8"/>
+          <rect x="135" y="175" width="76" height="24" rx="10" transform="rotate(43 173 187)" fill="#11212e" stroke="#fb923c" stroke-width="3"/>
+          <circle cx="245" cy="285" r="9" fill="#fb923c" stroke="#0e1a24" stroke-width="3"/>
+        </svg>
+        <div class="vl-controls">
+          <button class="vl-ctrl" type="button">◎</button>
+          <button class="vl-ctrl" type="button">+</button>
+          <button class="vl-ctrl" type="button">−</button>
+        </div>
+        <div class="vl-float">
+          <span class="line-pill" style="background:#ea580c">C4a</span>
+          <div class="vl-eta">Llega en 3 min</div>
+          <div class="prog-track"><div class="prog-fill"></div><div class="prog-dot"></div></div>
+          <div class="vl-meta"><span style="color:var(--brand-teal)">+2 min</span><span>Vía 7</span></div>
+          <div class="est-pill"><span>📍</span><span>Posición estimada</span></div>
+        </div>
+      </div>
+      <div class="legal-foot">App independiente, sin relación con Renfe ni Adif · Datos: Renfe/Adif CC BY 4.0 · OpenStreetMap</div>
+    </div>
+  </div>
+
+  <script>
+    function setSize(w) {
+      document.getElementById('phone').classList.toggle('compact', w === 360);
+      document.getElementById('sz-390').classList.toggle('active', w === 390);
+      document.getElementById('sz-360').classList.toggle('active', w === 360);
+    }
+    function setView(v) {
+      document.getElementById('view-main').classList.toggle('active', v === 'main');
+      document.getElementById('view-vl').classList.toggle('active', v === 'vl');
+      document.getElementById('vw-main').classList.toggle('active', v === 'main');
+      document.getElementById('vw-vl').classList.toggle('active', v === 'vl');
+    }
+  </script>
+</body>
+</html>
