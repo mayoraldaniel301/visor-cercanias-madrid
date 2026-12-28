@@ -362,19 +362,23 @@ function render(): void {
                     title="Línea ${dep.line} hacia ${dep.headsign}"
                     aria-label="Línea ${dep.line} destino ${dep.headsign}, ${dep.canceled ? "cancelado" : `en ${dep.minutesAway} minutos`}, ${badge.text}"
                   >
-                    <div class="dep-left">
-                      <span class="line-badge" style="background:${lc.bg};color:${lc.fg}">${dep.line}</span>
-                      <div class="dep-hacia">hacia</div>
-                      <div class="dep-dest">${dep.headsign}</div>
+                    <div class="dep-top">
+                      <div class="dep-left">
+                        <span class="line-badge" style="background:${lc.bg};color:${lc.fg}">${dep.line}</span>
+                        <div class="dep-hacia">hacia</div>
+                        <div class="dep-dest">${dep.headsign}</div>
+                      </div>
+                      <div class="dep-mid tabular">
+                        <div class="dep-min">${dep.canceled ? "—" : `${dep.minutesAway} min`}</div>
+                        <div class="dep-prog">prog. ${formatHm(dep.scheduledUnix)}</div>
+                      </div>
                     </div>
-                    <div class="dep-mid tabular">
-                      <div class="dep-min">${dep.canceled ? "—" : `${dep.minutesAway} min`}</div>
-                      <div class="dep-prog">prog. ${formatHm(dep.scheduledUnix)}</div>
-                    </div>
-                    <div class="dep-right">
-                      ${delayInfo ? `<span class="${delayInfo.cls} tabular">${delayInfo.text}</span>` : ""}
-                      ${dep.platform ? `<span class="dep-via">Vía ${dep.platform}</span>` : ""}
+                    <div class="dep-bottom">
                       <span class="tag ${badge.cls}">${badge.text}</span>
+                      <div class="dep-meta-right">
+                        ${delayInfo ? `<span class="${delayInfo.cls} tabular">${delayInfo.text}</span>` : ""}
+                        ${dep.platform ? `<span class="dep-via">Vía ${dep.platform}</span>` : ""}
+                      </div>
                     </div>
                   </button>`;
                 })

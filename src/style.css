@@ -307,9 +307,8 @@ button.btn:hover {
 
 .dep-card {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
+  flex-direction: column;
+  gap: 8px;
   min-height: 68px;
   padding: 11px 12px 11px 16px;
   background: var(--surface-card);
@@ -339,6 +338,14 @@ button.btn:hover {
   border-color: var(--accent);
 }
 
+.dep-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+}
+
 .dep-left {
   flex: 1;
   min-width: 0;
@@ -352,7 +359,7 @@ button.btn:hover {
   border-radius: var(--radius-sm);
   font-weight: 800;
   font-size: 0.78rem;
-  margin-bottom: 3px;
+  margin-bottom: 4px;
 }
 
 .dep-hacia {
@@ -362,7 +369,7 @@ button.btn:hover {
 
 .dep-dest {
   font-weight: 700;
-  font-size: 0.9rem;
+  font-size: 0.92rem;
   line-height: 1.25;
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -372,12 +379,12 @@ button.btn:hover {
 
 .dep-mid {
   flex-shrink: 0;
-  text-align: center;
-  min-width: 58px;
+  text-align: right;
+  min-width: 68px;
 }
 
 .dep-min {
-  font-size: 1.35rem;
+  font-size: 1.4rem;
   font-weight: 800;
   line-height: 1.05;
   white-space: nowrap;
@@ -390,13 +397,19 @@ button.btn:hover {
   margin-top: 2px;
 }
 
-.dep-right {
-  flex-shrink: 0;
-  text-align: right;
+.dep-bottom {
   display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 3px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+}
+
+.dep-meta-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .dep-delay-warn {
