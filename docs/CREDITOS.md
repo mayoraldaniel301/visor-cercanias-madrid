@@ -1,0 +1,19 @@
+# Créditos y Licencias
+
+> **Aviso:** Aplicación independiente y no oficial, **sin relación ni vinculación con Renfe ni Adif**. No incluye logotipos, marcas ni imágenes de Renfe.
+
+## Datos ferroviarios
+- **Horarios estáticos (GTFS), listado de estaciones y feeds en tiempo real (GTFS-RT):** Renfe / Adif — Datos abiertos de Renfe ([data.renfe.com](https://data.renfe.com) y `gtfsrt.renfe.com`).
+  - **Licencia:** Creative Commons Atribución 4.0 Internacional (**CC BY 4.0**).
+  - La atribución será visible de forma permanente en la interfaz principal, en el pie/acerca de y en los clips exportados.
+
+## Cartografía y trazado de vías
+- **Mapa base vectorial y trazado de vías ferroviarias (`railway=rail`):** © Colaboradores de OpenStreetMap ([openstreetmap.org/copyright](https://www.openstreetmap.org/copyright)).
+  - **Licencia:** Open Database License (**ODbL 1.0**).
+- **Teselas vectoriales (PMTiles):** Protomaps / OpenStreetMap contributors.
+- **Ortofoto satélite (en caso de activarse como capa opcional):** Plan Nacional de Ortofotografía Aérea (PNOA) © Instituto Geográfico Nacional (**IGN**), bajo licencia **CC BY 4.0**.
+
+## Software y librerías principales
+- **MapLibre GL JS:** BSD-3-Clause License.
+- **PMTiles (`pmtiles`):** BSD-3-Clause License.
+- **Vite / TypeScript / Rust-WASM:** Licencias MIT / Apache-2.0.
