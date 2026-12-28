@@ -25,9 +25,24 @@
 | `--delay-warn` | `#EA580C` | `#FB923C` | Retraso positivo (`+7 min`, `+2 min`) |
 | `--delay-early` | `#16A34A` | `#4ADE80` | Adelanto (`-1 min`) |
 
-### 1.2 Colores de línea `C1–C10`
-Fuente: `routes.txt` (`route_color`) de Renfe (`CC BY 4.0`) + ajuste de contraste AA para texto en insignia:
-- `C1`: `#D82626` / `#75B6E0` (en maqueta `#DC2626` rojo / `#2563EB` C2 / `#7C3AED` C3 / `#FACC15` C4 / `#EA580C` C4a / `#DB2777` C4b / `#16A34A` C5 / `#0F766E` C7 / `#C2410C` C10; se unifica con `routes.txt` garantizando contraste AA).
+### 1.2 Paleta de línea `C1–C10` (incluyendo ramales `C4a`, `C4b`, `C8a`, `C8b`)
+Colores propios inspirados en la convención cromática de Cercanías Madrid (`routes.txt` de Renfe CC BY 4.0) y **ajustados para garantizar contraste >= WCAG AA (>= 4,5:1)** entre fondo y texto de la insignia. Para no depender nunca solo del color (especialmente entre `C4` / `C4a` / `C4b` y `C8a` / `C8b`), cada insignia lleva **identificador textual explícito** (`C4a`, `C4b`, `C8a`, `C8b`) y un **segundo identificador no cromático** (borde/marca de ramal y sub-etiqueta de destino/corredor):
+
+| Línea | Fondo (`badge-bg`) | Texto (`badge-fg`) | Contraste aprox. | Segundo identificador no cromático | Origen del color |
+| :--- | :---: | :---: | :---: | :--- | :--- |
+| `C1` | `#DC2626` | `#FFFFFF` | `4,83:1` (AA) | Código `C1` + barra sólida | Propio (ajustado AA) |
+| `C2` | `#1D4ED8` | `#FFFFFF` | `6,70:1` (AA) | Código `C2` + barra sólida | Propio (ajustado AA) |
+| `C2c` | `#1E40AF` | `#FFFFFF` | `8,72:1` (AAA) | Código `C2c` + etiqueta `CIVIS` | Propio (ajustado AA) |
+| `C3` | `#7E22CE` | `#FFFFFF` | `7,48:1` (AAA) | Código `C3` + barra sólida | Propio (ajustado AA) |
+| `C4` | `#FACC15` | `#0B1B36` | `11,8:1` (AAA) | Código `C4` + barra sólida | Propio (ajustado AA) |
+| `C4a` | `#C2410C` | `#FFFFFF` | `5,18:1` (AA) | Código `C4a` + borde discontinuo / `Alcobendas` | Propio (distinguible de `C4`/`C4b`) |
+| `C4b` | `#BE185D` | `#FFFFFF` | `5,61:1` (AA) | Código `C4b` + doble borde / `Colmenar` | Propio (distinguible de `C4`/`C4a`) |
+| `C5` | `#15803D` | `#FFFFFF` | `5,13:1` (AA) | Código `C5` + barra sólida | Propio (ajustado AA) |
+| `C7` | `#0F766E` | `#FFFFFF` | `5,45:1` (AA) | Código `C7` + barra sólida | Propio (ajustado AA) |
+| `C8a` | `#334155` | `#FFFFFF` | `10,3:1` (AAA) | Código `C8a` + marca `El Escorial` | Propio (distinguible de `C8b`) |
+| `C8b` | `#475569` | `#FFFFFF` | `7,54:1` (AAA) | Código `C8b` + marca `Cercedilla` | Propio (distinguible de `C8a`) |
+| `C9` | `#B45309` | `#FFFFFF` | `5,02:1` (AA) | Código `C9` + marca `Cotos` | Propio (ajustado AA) |
+| `C10` | `#4D7C0F` | `#FFFFFF` | `5,06:1` (AA) | Código `C10` + barra sólida | Propio (ajustado AA) |
 
 ### 1.3 Tipografía, espaciado, radios y sombras
 - **Tipografía:** `Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif` con `font-variant-numeric: tabular-nums`.
@@ -56,9 +71,9 @@ Fuente: `routes.txt` (`route_color`) de Renfe (`CC BY 4.0`) + ajuste de contrast
 
 ---
 
-## 3. Prototipos estáticos (Rediseño v2)
-- [`docs/diseno/prototipo-claro.html`](diseno/prototipo-claro.html) — Prototipo interactivo claro (Principal + Ver llegar, selector `390x844` / `360x740`).
-- [`docs/diseno/prototipo-oscuro.html`](diseno/prototipo-oscuro.html) — Prototipo interactivo oscuro (Principal + Ver llegar, selector `390x844` / `360x740`).
+## 3. Prototipo unificado (Rediseño v2)
+- [`docs/diseno/prototipo-v2.html`](diseno/prototipo-v2.html) — Prototipo unificado con tema claro y oscuro, selector `390×844` / `360×740` y vistas **Principal** y **Ver llegar**.
+- Capturas reales verificadas en [`docs/diseno/capturas/`](diseno/capturas/).
 
 ---
 

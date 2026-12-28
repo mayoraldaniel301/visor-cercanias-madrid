@@ -1,0 +1,652 @@
+<!doctype html>
+<html lang="es" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Prototipo Unificado v2 — Visor Cercanías Madrid</title>
+  <style>
+    :root, [data-theme="light"] {
+      --outer-bg: #e2e8f0;
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-card: #ffffff;
+      --surface-float: #ffffff;
+      --border: #e2e8f0;
+      --text: #0b1b36;
+      --muted: #475569;
+      --brand-teal: #0d9488;
+      --info-bg: #e6f7f5;
+      --info-fg: #0f766e;
+      --live-bg: #dcfce7;
+      --live-fg: #15803d;
+      --sched-bg: #f1f5f9;
+      --sched-fg: #334155;
+      --delay-warn: #c2410c;
+      --delay-early: #15803d;
+      --map-bg: #eef4f6;
+      --map-street: #ffffff;
+      --map-block: #e2e8f0;
+      --map-park: #dcfce7;
+      --tunnel-band: rgba(15, 23, 42, 0.22);
+      --shadow-float: 0 6px 20px rgba(15, 23, 42, 0.10);
+      --shadow-sheet: 0 -8px 28px rgba(15, 23, 42, 0.10);
+      --shadow-card: 0 2px 8px rgba(15, 23, 42, 0.06);
+    }
+    [data-theme="dark"] {
+      --outer-bg: #020617;
+      --bg: #071118;
+      --surface: #0e1a24;
+      --surface-card: #11212e;
+      --surface-float: #0d1b26;
+      --border: #1e3547;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --brand-teal: #14b8a6;
+      --info-bg: #112e36;
+      --info-fg: #5eead4;
+      --live-bg: #0f3830;
+      --live-fg: #5eead4;
+      --sched-bg: #1a2b38;
+      --sched-fg: #cbd5e1;
+      --delay-warn: #fb923c;
+      --delay-early: #4ade80;
+      --map-bg: #091822;
+      --map-street: #132938;
+      --map-block: #0d1f2b;
+      --map-park: #0c2924;
+      --tunnel-band: rgba(241, 245, 249, 0.22);
+      --shadow-float: 0 6px 20px rgba(0, 0, 0, 0.45);
+      --shadow-sheet: 0 -8px 28px rgba(0, 0, 0, 0.55);
+      --shadow-card: none;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: var(--outer-bg);
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 12px;
+      gap: 10px;
+    }
+    .preview-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      box-shadow: var(--shadow-card);
+    }
+    .preview-bar button {
+      border: 1px solid var(--border);
+      background: var(--surface-card);
+      color: var(--text);
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .preview-bar button.active {
+      background: var(--brand-teal);
+      color: #ffffff;
+      border-color: var(--brand-teal);
+    }
+    .phone {
+      width: 390px;
+      height: 844px;
+      background: var(--bg);
+      border-radius: 28px;
+      overflow: hidden;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.3);
+      border: 4px solid #1e293b;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+    }
+    .phone.compact { width: 360px; height: 740px; }
+    .view { display: none; flex-direction: column; height: 100%; position: relative; }
+    .view.active { display: flex; }
+
+    /* CABECERA SUPERIOR SÓLIDA (buscador + píldora + chips separados del mapa) */
+    .top-panel {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 12px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      z-index: 6;
+    }
+    .proto-tag {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11px;
+      color: var(--muted);
+      font-weight: 600;
+    }
+    .search-row { display: flex; gap: 8px; }
+    .search-pill {
+      flex: 1;
+      min-width: 0;
+      min-height: 44px;
+      background: var(--surface-card);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      box-shadow: var(--shadow-card);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 0 12px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .near-btn {
+      min-height: 44px;
+      padding: 0 12px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface-card);
+      color: var(--text);
+      font-weight: 700;
+      font-size: 12px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+    .live-row { display: flex; justify-content: center; }
+    .live-pill {
+      background: var(--live-bg);
+      color: var(--live-fg);
+      border-radius: 999px;
+      padding: 4px 12px;
+      font-size: 12px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .live-dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+    .chips-wrap {
+      position: relative;
+      overflow: hidden;
+    }
+    .chips-scroll {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      scroll-snap-type: x proximity;
+      padding: 2px 24px 2px 2px;
+      scrollbar-width: none;
+      -webkit-mask-image: linear-gradient(to right, #000 86%, transparent 100%);
+      mask-image: linear-gradient(to right, #000 86%, transparent 100%);
+    }
+    .chip {
+      scroll-snap-align: start;
+      min-height: 34px;
+      padding: 4px 12px;
+      border-radius: 999px;
+      border: 1px solid transparent;
+      color: #fff;
+      font-weight: 800;
+      font-size: 12px;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .chip.all { background: var(--text); color: var(--bg); }
+    [data-theme="dark"] .chip {
+      background: var(--surface-card);
+      border-color: var(--border);
+    }
+    [data-theme="dark"] .chip.all {
+      background: var(--brand-teal);
+      color: #042f2e;
+      border-color: var(--brand-teal);
+    }
+
+    /* MAPA ILUSTRATIVO */
+    .map-area {
+      position: relative;
+      flex: 1;
+      min-height: 140px;
+      background: var(--map-bg);
+      overflow: hidden;
+    }
+    .map-svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+    .map-badge {
+      position: absolute;
+      left: 10px;
+      bottom: 10px;
+      background: var(--surface-float);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 10px;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: 999px;
+    }
+
+    /* BOTTOM SHEET */
+    .sheet {
+      background: var(--surface);
+      border-radius: 22px 22px 0 0;
+      box-shadow: var(--shadow-sheet);
+      border-top: 1px solid var(--border);
+      padding: 8px 12px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      z-index: 6;
+    }
+    .handle {
+      width: 36px; height: 4px; border-radius: 999px;
+      background: var(--border); margin: 0 auto;
+    }
+    .station-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .station-head h2 { margin: 0; font-size: 17px; font-weight: 800; line-height: 1.2; }
+    .station-code { font-size: 12px; color: var(--muted); }
+    .head-actions { display: flex; gap: 6px; flex-shrink: 0; }
+    .icon-btn {
+      width: 44px; height: 44px; border-radius: 50%;
+      border: 1px solid var(--border); background: var(--surface-card);
+      display: grid; place-items: center; color: var(--text); cursor: pointer;
+    }
+    .station-lines { display: flex; flex-wrap: wrap; gap: 4px; }
+    .mini-badge {
+      padding: 2px 6px; border-radius: 6px; font-size: 10px; font-weight: 800; color: #fff;
+    }
+    .cards { display: flex; flex-direction: column; gap: 8px; }
+    .card {
+      background: var(--surface-card);
+      border-radius: 16px;
+      box-shadow: var(--shadow-card);
+      border: 1px solid var(--border);
+      padding: 10px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      position: relative;
+      overflow: hidden;
+    }
+    .card::before {
+      content: ""; position: absolute; left: 0; top: 8px; bottom: 8px;
+      width: 4px; border-radius: 0 4px 4px 0; background: var(--line-color, #0d9488);
+    }
+    .card-left { padding-left: 6px; min-width: 0; flex: 1; }
+    .line-pill {
+      display: inline-block; padding: 2px 8px; border-radius: 7px;
+      font-size: 11px; font-weight: 800; color: #fff; margin-bottom: 2px;
+    }
+    .hacia { font-size: 11px; color: var(--muted); }
+    .dest {
+      font-size: 13px; font-weight: 700;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .mins {
+      flex-shrink: 0;
+      text-align: center;
+      font-variant-numeric: tabular-nums;
+      min-width: 64px;
+    }
+    .mins-val { font-size: 26px; font-weight: 800; line-height: 1; white-space: nowrap; }
+    .mins-unit { font-size: 12px; font-weight: 700; }
+    .prog-time { font-size: 11px; color: var(--muted); white-space: nowrap; margin-top: 2px; }
+    .card-right {
+      flex-shrink: 0;
+      text-align: right;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 3px;
+    }
+    .delay-warn { font-size: 11px; font-weight: 700; color: var(--delay-warn); white-space: nowrap; }
+    .delay-early { font-size: 11px; font-weight: 700; color: var(--delay-early); white-space: nowrap; }
+    .via { font-size: 12px; font-weight: 700; white-space: nowrap; }
+    .tag-live {
+      background: var(--live-bg); color: var(--live-fg);
+      padding: 2px 8px; border-radius: 999px; font-size: 10px; font-weight: 700; white-space: nowrap;
+    }
+    .tag-sched {
+      background: var(--sched-bg); color: var(--sched-fg);
+      padding: 2px 8px; border-radius: 999px; font-size: 10px; font-weight: 700; white-space: nowrap;
+    }
+    .legal-foot {
+      text-align: center; font-size: 10px; color: var(--muted);
+      padding: 5px 8px; border-top: 1px solid var(--border); background: var(--surface);
+    }
+
+    /* VISTA VER LLEGAR */
+    .vl-header {
+      background: var(--surface); padding: 8px 12px;
+      display: flex; justify-content: space-between; align-items: center;
+      border-bottom: 1px solid var(--border);
+    }
+    .vl-title { display: flex; align-items: center; gap: 8px; font-size: 17px; font-weight: 800; }
+    .vl-tabs {
+      display: grid; grid-template-columns: repeat(3, 1fr); background: var(--surface);
+      border-bottom: 1px solid var(--border);
+    }
+    .vl-tab {
+      min-height: 44px; display: flex; align-items: center; justify-content: center; gap: 6px;
+      font-size: 12px; font-weight: 700; color: var(--muted); border-bottom: 3px solid transparent;
+    }
+    .vl-tab.active { color: var(--brand-teal); border-bottom-color: var(--brand-teal); }
+    .vl-map {
+      flex: 1; position: relative; background: var(--map-bg); overflow: hidden;
+    }
+    .vl-recenter {
+      position: absolute; right: 12px; top: 12px;
+      width: 44px; height: 44px; border-radius: 12px; border: 1px solid var(--border);
+      background: var(--surface-float); color: var(--text); box-shadow: var(--shadow-float);
+      display: grid; place-items: center; z-index: 4;
+    }
+    .vl-float {
+      position: absolute; left: 12px; right: 12px; bottom: 12px;
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 20px; padding: 14px; box-shadow: var(--shadow-sheet); z-index: 5;
+    }
+    .vl-top-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .vl-eta { font-size: 26px; font-weight: 800; margin: 4px 0 2px; font-variant-numeric: tabular-nums; }
+    .vl-sub { font-size: 12px; color: var(--muted); margin-bottom: 8px; }
+    .prog-endpoints {
+      display: flex; justify-content: space-between; font-size: 11px; font-weight: 700;
+      color: var(--muted); margin-bottom: 4px;
+    }
+    .prog-track { height: 6px; background: var(--border); border-radius: 999px; position: relative; margin-bottom: 8px; }
+    .prog-fill { width: 58%; height: 100%; background: var(--brand-teal); border-radius: 999px; }
+    .prog-dot {
+      width: 14px; height: 14px; border-radius: 50%; background: var(--brand-teal);
+      border: 2px solid var(--surface);
+      position: absolute; left: 58%; top: 50%; transform: translate(-50%, -50%);
+    }
+    .vl-meta { display: flex; justify-content: space-between; font-size: 13px; font-weight: 700; margin-bottom: 8px; }
+    .est-pill {
+      background: var(--info-bg); color: var(--info-fg); border-radius: 10px;
+      padding: 8px 10px; font-size: 12px; font-weight: 700; display: flex; align-items: center; gap: 6px;
+    }
+  </style>
+</head>
+<body>
+  <div class="preview-bar">
+    <strong>Prototipo v2 (Unificado)</strong>
+    <button id="th-light" class="active" onclick="setTheme('light')">Claro</button>
+    <button id="th-dark" onclick="setTheme('dark')">Oscuro</button>
+    <button id="sz-390" class="active" onclick="setSize(390)">390×844</button>
+    <button id="sz-360" onclick="setSize(360)">360×740</button>
+    <button id="vw-main" class="active" onclick="setView('main')">Principal</button>
+    <button id="vw-vl" onclick="setView('vl')">Ver llegar</button>
+  </div>
+
+  <div id="phone" class="phone">
+    <!-- VISTA PRINCIPAL -->
+    <div id="view-main" class="view active">
+      <div class="top-panel">
+        <div class="proto-tag">
+          <span>Prototipo visual · Datos de ejemplo</span>
+          <button onclick="setTheme(document.documentElement.getAttribute('data-theme')==='light'?'dark':'light')" style="border:none;background:transparent;color:var(--brand-teal);font-weight:700;cursor:pointer;padding:0;font-size:11px">Cambiar tema</button>
+        </div>
+        <div class="search-row">
+          <div class="search-pill">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            <span>Buscar estación o línea</span>
+          </div>
+          <button class="near-btn" type="button">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/></svg>
+            <span>Cerca de mí</span>
+          </button>
+        </div>
+        <div class="live-row">
+          <div class="live-pill"><span class="live-dot"></span><span>En directo · Último dato 00:12</span></div>
+        </div>
+        <div class="chips-wrap">
+          <div class="chips-scroll">
+            <button class="chip all">Todas</button>
+            <button class="chip" style="background:#dc2626">C1</button>
+            <button class="chip" style="background:#1d4ed8">C2</button>
+            <button class="chip" style="background:#7e22ce">C3</button>
+            <button class="chip" style="background:#facc15;color:#0b1b36">C4</button>
+            <button class="chip" style="background:#c2410c">C4a</button>
+            <button class="chip" style="background:#be185d">C4b</button>
+            <button class="chip" style="background:#15803d">C5</button>
+            <button class="chip" style="background:#0f766e">C7</button>
+            <button class="chip" style="background:#334155">C8a</button>
+            <button class="chip" style="background:#475569">C8b</button>
+            <button class="chip" style="background:#b45309">C9</button>
+            <button class="chip" style="background:#4d7c0f">C10</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="map-area">
+        <svg class="map-svg" viewBox="0 0 390 250" preserveAspectRatio="xMidYMid slice">
+          <!-- Red esquemática reconocible de Madrid C1-C10 -->
+          <path d="M25,40 Q120,95 190,120 L205,155 L340,115" stroke="#dc2626" stroke-width="2.5" fill="none"/>
+          <path d="M190,30 L195,120 L205,155 L365,130" stroke="#1d4ed8" stroke-width="2.5" fill="none"/>
+          <path d="M175,20 L190,120 L205,155 L265,240" stroke="#7e22ce" stroke-width="2.5" fill="none"/>
+          <path d="M160,18 L195,70 L195,120 L205,155 L205,240" stroke="#facc15" stroke-width="2.5" fill="none"/>
+          <path d="M245,25 L195,70" stroke="#c2410c" stroke-width="2.5" fill="none"/>
+          <path d="M140,18 L195,70" stroke="#be185d" stroke-width="2.5" fill="none"/>
+          <path d="M35,175 Q130,175 205,155 Q215,205 160,240" stroke="#15803d" stroke-width="2.5" fill="none"/>
+          <path d="M140,145 Q175,110 195,120 L205,155 L335,140" stroke="#0f766e" stroke-width="2.5" fill="none"/>
+          <path d="M30,45 L105,90 L140,145" stroke="#334155" stroke-width="2.5" fill="none"/>
+          <path d="M60,20 L105,90" stroke="#475569" stroke-width="2" fill="none"/>
+          <!-- Marcadores de tren: círculo relleno del color de línea con borde blanco -->
+          <circle cx="95" cy="84" r="7" fill="#dc2626" stroke="#ffffff" stroke-width="2"/>
+          <circle cx="195" cy="105" r="7" fill="#c2410c" stroke="#ffffff" stroke-width="2"/>
+          <circle cx="290" cy="135" r="7" fill="#1d4ed8" stroke="#ffffff" stroke-width="2"/>
+          <circle cx="105" cy="170" r="7" fill="#15803d" stroke="#ffffff" stroke-width="2"/>
+          <circle cx="205" cy="200" r="7" fill="#be185d" stroke="#ffffff" stroke-width="2"/>
+          <circle cx="242" cy="206" r="7" fill="#7e22ce" stroke="#ffffff" stroke-width="2"/>
+          <!-- Estación seleccionada Atocha -->
+          <circle cx="205" cy="155" r="9" fill="#0d9488" stroke="#ffffff" stroke-width="2.5"/>
+        </svg>
+        <div class="map-badge">Mapa ilustrativo · Datos de ejemplo</div>
+      </div>
+
+      <section class="sheet">
+        <div class="handle"></div>
+        <div class="station-head">
+          <div>
+            <h2>Madrid-Atocha Cercanías</h2>
+            <div class="station-code">18000</div>
+          </div>
+          <div class="head-actions">
+            <button class="icon-btn" type="button" aria-label="Guardar estación favorita">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+            </button>
+            <button class="icon-btn" type="button" aria-label="Compartir estación">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+            </button>
+          </div>
+        </div>
+        <div class="station-lines">
+          <span class="mini-badge" style="background:#dc2626">C1</span>
+          <span class="mini-badge" style="background:#1d4ed8">C2</span>
+          <span class="mini-badge" style="background:#7e22ce">C3</span>
+          <span class="mini-badge" style="background:#facc15;color:#0b1b36">C4</span>
+          <span class="mini-badge" style="background:#c2410c">C4a</span>
+          <span class="mini-badge" style="background:#be185d">C4b</span>
+          <span class="mini-badge" style="background:#15803d">C5</span>
+          <span class="mini-badge" style="background:#0f766e">C7</span>
+          <span class="mini-badge" style="background:#4d7c0f">C10</span>
+        </div>
+        <div class="cards">
+          <!-- Tarjeta 1: C4a, con nombre largo de prueba -->
+          <article class="card" style="--line-color:#c2410c" aria-label="Línea C4a hacia Alcobendas-S.S. de los Reyes, 0 minutos">
+            <div class="card-left">
+              <span class="line-pill" style="background:#c2410c">C4a</span>
+              <div class="hacia">hacia</div>
+              <div class="dest" title="Alcobendas-S.S. de los Reyes">Alcobendas-S.S. de los Reyes</div>
+            </div>
+            <div class="mins">
+              <div class="mins-val">0 <span class="mins-unit">min</span></div>
+              <div class="prog-time">programado 00:06</div>
+            </div>
+            <div class="card-right">
+              <span class="delay-warn">+7 min</span>
+              <span class="via">Vía 7</span>
+              <span class="tag-live">En directo</span>
+            </div>
+          </article>
+          <!-- Tarjeta 2: Horario, no en directo -> SIN vía -->
+          <article class="card" style="--line-color:#be185d" aria-label="Línea C4b hacia Madrid-Chamartín-Clara Campoamor, 1 minuto">
+            <div class="card-left">
+              <span class="line-pill" style="background:#be185d">C4b</span>
+              <div class="hacia">hacia</div>
+              <div class="dest" title="Madrid-Chamartín-Clara Campoamor">Madrid-Chamartín-Clara Campoamor</div>
+            </div>
+            <div class="mins">
+              <div class="mins-val">1 <span class="mins-unit">min</span></div>
+              <div class="prog-time">programado 00:13</div>
+            </div>
+            <div class="card-right">
+              <span class="tag-sched">Horario, no en directo</span>
+            </div>
+          </article>
+          <!-- Tarjeta 3: C5 -->
+          <article class="card" style="--line-color:#15803d" aria-label="Línea C5 hacia Móstoles-El Soto, 2 minutos">
+            <div class="card-left">
+              <span class="line-pill" style="background:#15803d">C5</span>
+              <div class="hacia">hacia</div>
+              <div class="dest" title="Móstoles-El Soto">Móstoles-El Soto</div>
+            </div>
+            <div class="mins">
+              <div class="mins-val">2 <span class="mins-unit">min</span></div>
+              <div class="prog-time">programado 00:15</div>
+            </div>
+            <div class="card-right">
+              <span class="via">Vía 1</span>
+              <span class="delay-early">-1 min</span>
+              <span class="tag-live">En directo</span>
+            </div>
+          </article>
+        </div>
+      </section>
+      <div class="legal-foot">App independiente, sin relación con Renfe ni Adif · Datos: Renfe/Adif CC BY 4.0 · OpenStreetMap</div>
+    </div>
+
+    <!-- VISTA VER LLEGAR -->
+    <div id="view-vl" class="view">
+      <div class="vl-header">
+        <div class="vl-title">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m15 18-6-6 6-6"/></svg>
+          <span>Ver llegar</span>
+        </div>
+        <button class="icon-btn" type="button" aria-label="Favorito">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+        </button>
+      </div>
+      <div class="vl-tabs">
+        <div class="vl-tab active">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/></svg>
+          <span>Mapa</span>
+        </div>
+        <div class="vl-tab">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+          <span>Paradas</span>
+        </div>
+        <div class="vl-tab">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>
+          <span>Detalle</span>
+        </div>
+      </div>
+      <div class="vl-map">
+        <svg viewBox="0 0 390 480" preserveAspectRatio="xMidYMid slice" style="width:100%;height:100%">
+          <!-- Entorno urbano: manzanas, parque y calles -->
+          <rect width="390" height="480" fill="var(--map-bg)"/>
+          <rect x="20" y="30" width="90" height="65" rx="6" fill="var(--map-block)"/>
+          <rect x="240" y="40" width="120" height="80" rx="6" fill="var(--map-block)"/>
+          <rect x="260" y="150" width="100" height="90" rx="6" fill="var(--map-park)"/>
+          <rect x="25" y="190" width="110" height="110" rx="6" fill="var(--map-block)"/>
+          <path d="M0,130 L390,175 M140,0 L110,480 M230,0 L250,480" stroke="var(--map-street)" stroke-width="10"/>
+          <!-- Banda de túnel (tramo superior izquierdo hasta boca x=150, y=155) -->
+          <line x1="20" y1="50" x2="150" y2="155" stroke="var(--tunnel-band)" stroke-width="22" stroke-dasharray="10 6"/>
+          <!-- Vía completa -->
+          <line x1="20" y1="50" x2="360" y2="325" stroke="#94a3b8" stroke-width="8"/>
+          <line x1="20" y1="50" x2="360" y2="325" stroke="#c2410c" stroke-width="3"/>
+          <!-- Boca de túnel -->
+          <path d="M136,172 L164,138" stroke="var(--text)" stroke-width="6" stroke-linecap="round"/>
+          <!-- Tren genérico SOBRE la vía y orientado por su tangente (atan2(275,340)=38.9 deg) -->
+          <g transform="translate(175, 175) rotate(38.9)">
+            <!-- Cola entrando en túnel atenuada al 35% -->
+            <g opacity="0.35">
+              <rect x="-86" y="-11" width="54" height="22" rx="4" fill="#f8fafc" stroke="#c2410c" stroke-width="2"/>
+              <rect x="-78" y="-7" width="12" height="14" rx="2" fill="#334155"/>
+              <rect x="-60" y="-7" width="12" height="14" rx="2" fill="#334155"/>
+            </g>
+            <!-- Coche delantero fuera del túnel -->
+            <path d="M-28,-11 L32,-11 Q48,-11 52,0 Q48,11 32,11 L-28,11 Z" fill="#ffffff" stroke="#c2410c" stroke-width="2.2"/>
+            <rect x="-20" y="-7" width="14" height="14" rx="2" fill="#334155"/>
+            <rect x="0" y="-7" width="14" height="14" rx="2" fill="#334155"/>
+            <path d="M26,-8 L42,-6 Q46,0 42,6 L26,8 Z" fill="#0f172a"/>
+            <line x1="-28" y1="0" x2="32" y2="0" stroke="#c2410c" stroke-width="2.5"/>
+          </g>
+          <!-- Estación destino -->
+          <circle cx="290" cy="268" r="9" fill="#c2410c" stroke="#ffffff" stroke-width="2.5"/>
+        </svg>
+        <div class="map-badge" style="top:12px;bottom:auto;left:12px">Ilustración · Datos de ejemplo</div>
+        <button class="vl-recenter" type="button" aria-label="Centrar mapa">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/></svg>
+        </button>
+
+        <div class="vl-float">
+          <div class="vl-top-row">
+            <span class="line-pill" style="background:#c2410c">C4a</span>
+            <span style="font-size:12px;font-weight:700;color:var(--muted)">hacia Parla</span>
+          </div>
+          <div class="vl-eta">Llega en 3 min</div>
+          <div class="vl-sub">Próxima parada: Madrid-Nuevos Ministerios</div>
+          <div class="prog-endpoints">
+            <span>Desde Chamartín</span>
+            <span>A Atocha</span>
+          </div>
+          <div class="prog-track"><div class="prog-fill"></div><div class="prog-dot"></div></div>
+          <div class="vl-meta"><span style="color:var(--delay-warn)">+2 min</span><span>Vía 7</span></div>
+          <div class="est-pill">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
+            <span>Posición estimada</span>
+          </div>
+        </div>
+      </div>
+      <div class="legal-foot">App independiente, sin relación con Renfe ni Adif · Datos: Renfe/Adif CC BY 4.0 · OpenStreetMap</div>
+    </div>
+  </div>
+
+  <script>
+    function setTheme(t) {
+      document.documentElement.setAttribute('data-theme', t);
+      document.getElementById('th-light').classList.toggle('active', t === 'light');
+      document.getElementById('th-dark').classList.toggle('active', t === 'dark');
+    }
+    function setSize(w) {
+      document.getElementById('phone').classList.toggle('compact', w === 360);
+      document.getElementById('sz-390').classList.toggle('active', w === 390);
+      document.getElementById('sz-360').classList.toggle('active', w === 360);
+    }
+    function setView(v) {
+      document.getElementById('view-main').classList.toggle('active', v === 'main');
+      document.getElementById('view-vl').classList.toggle('active', v === 'vl');
+      document.getElementById('vw-main').classList.toggle('active', v === 'main');
+      document.getElementById('vw-vl').classList.toggle('active', v === 'vl');
+    }
+    const sp = new URLSearchParams(location.search);
+    if (sp.get('tema') === 'oscuro') setTheme('dark');
+    if (sp.get('ancho') === '360') setSize(360);
+    if (sp.get('vista') === 'ver-llegar') setView('vl');
+  </script>
+</body>
+</html>
