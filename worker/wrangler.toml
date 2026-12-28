@@ -2,3 +2,11 @@ name = "visor-cercanias-madrid-api"
 main = "src/index.ts"
 compatibility_date = "2026-04-01"
 workers_dev = true
+
+[[durable_objects.bindings]]
+name = "HISTORY_DO"
+class_name = "HistoryRecorderDO"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["HistoryRecorderDO"]

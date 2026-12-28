@@ -6,6 +6,11 @@ import {
   type LiveFeedResponse,
   type RawGtfsRtFeed,
 } from "../../shared/gtfs-core";
+export { HistoryRecorderDO } from "./history-do";
+
+interface Env {
+  HISTORY_DO: DurableObjectNamespace;
+}
 
 const GTFS_INDEX = gtfsIndexRaw as unknown as GtfsMadridIndex;
 
@@ -65,13 +70,26 @@ async function getLiveFeedCached(ctx: ExecutionContext, originUrl: string): Prom
 }
 
 export default {
-  async fetch(request: Request, _env: unknown, ctx: ExecutionContext): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     if (request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: CORS_HEADERS });
     }
 
     const url = new URL(request.url);
     const origin = url.origin;
+
+    // Endpoints internos de Etapa 1b (grabación histórica; sin interfaz pública)
+    if (url.pathname.startsWith("/api/internal/history/")) {
+      const id = env.HISTORY_DO.idFromName("madrid-recorder-v1");
+      const stub = env.HISTORY_DO.get(id);
+      const subPath = url.pathname.replace("/api/internal/history", "");
+      const doRes = await stub.fetch(new Request(`https://do.internal${subPath}`, { method: request.method }));
+      const body = await doRes.text();
+      return new Response(body, {
+        status: doRes.status,
+        headers: { ...CORS_HEADERS, "Content-Type": "application/json; charset=utf-8" },
+      });
+    }
 
     if (url.pathname === "/api/health") {
       return Response.json(
