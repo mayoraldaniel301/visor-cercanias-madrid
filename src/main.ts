@@ -7,6 +7,7 @@ import {
 } from "../shared/gtfs-core";
 import { buildSearchCatalog, findNearestStations, searchCatalog } from "./search";
 import { buildShareableUrl, parseUrlParams } from "./url-state";
+import { CercaniasMapController } from "./map/cercanias-map";
 import "./style.css";
 
 const INDEX = gtfsRaw as unknown as GtfsMadridIndex;
@@ -36,6 +37,7 @@ const LINE_PALETTE: Record<string, { bg: string; fg: string; ramal?: "a" | "b" }
 
 let lastFetchMs = 0;
 let pollTimer: number | null = null;
+let mapController: CercaniasMapController | null = null;
 
 type ThemeMode = "light" | "dark";
 type ViewMode = "main" | "ver-llegar";
@@ -275,22 +277,6 @@ function renderStatusPill(): string {
   </div>`;
 }
 
-function renderSchematicMapSvg(): string {
-  return `<svg class="map-svg" viewBox="0 0 420 260" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-    <path d="M25,45 Q130,100 200,125 L215,165 L360,120" stroke="#DC2626" stroke-width="2.5" fill="none"/>
-    <path d="M200,30 L205,125 L215,165 L395,138" stroke="#1D4ED8" stroke-width="2.5" fill="none"/>
-    <path d="M185,20 L200,125 L215,165 L285,250" stroke="#7E22CE" stroke-width="2.5" fill="none"/>
-    <path d="M170,18 L205,72 L205,125 L215,165 L215,250" stroke="#FACC15" stroke-width="2.5" fill="none"/>
-    <path d="M258,28 L205,72" stroke="#F97316" stroke-width="2.5" fill="none"/>
-    <path d="M148,18 L205,72" stroke="#BE185D" stroke-width="2.5" fill="none"/>
-    <path d="M35,185 Q140,182 215,165 Q225,215 170,250" stroke="#15803D" stroke-width="2.5" fill="none"/>
-    <path d="M148,152 Q185,115 205,125 L215,165 L350,145" stroke="#0F766E" stroke-width="2.5" fill="none"/>
-    <path d="M30,50 L112,95 L148,152" stroke="#475569" stroke-width="2.2" fill="none"/>
-    <circle cx="215" cy="165" r="8" fill="var(--accent)" stroke="#ffffff" stroke-width="2.5"/>
-  </svg>
-  <div class="map-badge">Mapa ilustrativo · Mapa en vivo en Etapa 2</div>`;
-}
-
 function renderVerLlegar(): string {
   const tripId = state.selectedTrainId ?? "";
   const compact = INDEX.trips[tripId];
@@ -460,22 +446,69 @@ function renderVerLlegar(): string {
   `;
 }
 
+function ensureShell(root: HTMLElement): {
+  shell: HTMLElement;
+  leftCol: HTMLElement;
+  vlHost: HTMLElement;
+} {
+  let shell = document.getElementById("main-shell");
+  let leftCol = document.getElementById("left-col");
+  let vlHost = document.getElementById("vl-host");
+  if (!shell || !leftCol || !vlHost) {
+    root.innerHTML = `
+      <div id="main-shell" class="app-shell">
+        <div id="left-col" class="left-col"></div>
+        <aside class="map-stage" aria-label="Mapa real de la red de Cercanías Madrid">
+          <div id="map-container" data-testid="map-container"></div>
+        </aside>
+        <footer class="legal">
+          App independiente, sin relación con Renfe ni Adif · Datos abiertos Renfe (CC BY 4.0) ·
+          Cartografía © OpenStreetMap contributors (ODbL) · Privacidad: sin cuentas ni seguimiento.
+        </footer>
+      </div>
+      <div id="vl-host"></div>
+    `;
+    shell = document.getElementById("main-shell")!;
+    leftCol = document.getElementById("left-col")!;
+    vlHost = document.getElementById("vl-host")!;
+    const mapContainer = document.getElementById("map-container")!;
+    mapController = new CercaniasMapController(mapContainer, INDEX, {
+      theme: state.theme,
+      stationId: state.stationId,
+      lineFilter: state.lineFilter,
+      onSelectStation: (stationId) => {
+        state.stationId = stationId;
+        state.lineFilter = null;
+        syncUrl();
+        recomputeDepartures();
+        render();
+      },
+    });
+  }
+  return { shell, leftCol, vlHost };
+}
+
 function render(): void {
   const root = document.getElementById("app");
   if (!root) return;
 
+  const { shell, leftCol, vlHost } = ensureShell(root);
+
   if (state.view === "ver-llegar" && state.selectedTrainId && INDEX.trips[state.selectedTrainId]) {
-    root.innerHTML = renderVerLlegar();
+    shell.style.display = "none";
+    vlHost.style.display = "block";
+    vlHost.innerHTML = renderVerLlegar();
     document.getElementById("btn-vl-back")?.addEventListener("click", () => {
       state.view = "main";
       syncUrl();
       render();
+      mapController?.resize();
     });
     document.getElementById("btn-fav")?.addEventListener("click", () => {
       toggleFavorite(state.stationId);
       render();
     });
-    root.querySelectorAll<HTMLButtonElement>("[data-vltab]").forEach((btn) => {
+    vlHost.querySelectorAll<HTMLButtonElement>("[data-vltab]").forEach((btn) => {
       btn.addEventListener("click", () => {
         state.vlTab = (btn.dataset.vltab as VlTab) || "mapa";
         render();
@@ -484,14 +517,20 @@ function render(): void {
     return;
   }
 
+  vlHost.style.display = "none";
+  shell.style.display = "";
+  mapController?.update({
+    theme: state.theme,
+    stationId: state.stationId,
+    lineFilter: state.lineFilter,
+  });
+
   const stop = INDEX.stops[state.stationId];
   const live = state.liveFeed;
   const isFav = state.favorites.includes(state.stationId);
   const acResults = state.searchQuery ? searchCatalog(CATALOG, state.searchQuery, 8) : [];
 
-  root.innerHTML = `
-    <div class="app-shell">
-      <div class="left-col">
+  leftCol.innerHTML = `
         <div class="top-panel">
           <div class="hero-top">
             <h1>Visor Cercanías Madrid</h1>
@@ -659,17 +698,6 @@ function render(): void {
               : ""
           }
         </section>
-      </div>
-
-      <aside class="map-stage" aria-label="Mapa de la red">
-        ${renderSchematicMapSvg()}
-      </aside>
-
-      <footer class="legal">
-        App independiente, sin relación con Renfe ni Adif · Datos abiertos Renfe (CC BY 4.0) ·
-        Cartografía © OpenStreetMap contributors (ODbL) · Privacidad: sin cuentas ni seguimiento.
-      </footer>
-    </div>
   `;
 
   document.getElementById("btn-theme")?.addEventListener("click", () => {
@@ -691,7 +719,7 @@ function render(): void {
   });
 
   const bindAutocompleteClicks = () => {
-    root.querySelectorAll<HTMLButtonElement>(".autocomplete-item").forEach((btn) => {
+    leftCol.querySelectorAll<HTMLButtonElement>(".autocomplete-item").forEach((btn) => {
       btn.addEventListener("click", () => {
         const kind = btn.dataset.kind;
         const id = btn.dataset.id ?? "";
@@ -762,7 +790,7 @@ function render(): void {
     );
   });
 
-  root.querySelectorAll<HTMLButtonElement>("[data-near-id]").forEach((btn) => {
+  leftCol.querySelectorAll<HTMLButtonElement>("[data-near-id]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const id = btn.dataset.nearId ?? "";
       if (INDEX.stops[id]) {
@@ -774,7 +802,7 @@ function render(): void {
     });
   });
 
-  root.querySelectorAll<HTMLButtonElement>("[data-line]").forEach((btn) => {
+  leftCol.querySelectorAll<HTMLButtonElement>("[data-line]").forEach((btn) => {
     btn.addEventListener("click", () => {
       state.lineFilter = btn.dataset.line || null;
       syncUrl();
@@ -783,7 +811,7 @@ function render(): void {
     });
   });
 
-  root.querySelectorAll<HTMLElement>("[data-trip]").forEach((card) => {
+  leftCol.querySelectorAll<HTMLElement>("[data-trip]").forEach((card) => {
     card.addEventListener("click", () => {
       state.selectedTrainId = card.dataset.trip || null;
       state.view = "ver-llegar";

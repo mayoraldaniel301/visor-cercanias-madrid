@@ -111,4 +111,14 @@ test.describe("Etapa 1a E2E + Accesibilidad AA", () => {
     await page.locator('[data-vltab="detalle"]').click();
     await expect(page.locator(".vl-list-panel")).toContainText("ID de viaje");
   });
+
+  test("8. Fase 2a: mapa MapLibre + PMTiles renderiza canvas visible", async ({ page }) => {
+    await page.route("**/api/live", (route) => route.fulfill({ json: MOCK_LIVE_OK }));
+    await page.goto("/");
+    const canvas = page.locator("canvas.maplibregl-canvas");
+    await expect(canvas).toBeVisible();
+    const box = await canvas.boundingBox();
+    expect(box?.width).toBeGreaterThan(100);
+    expect(box?.height).toBeGreaterThan(100);
+  });
 });
