@@ -53,11 +53,21 @@ Todos los endpoints GTFS-RT de Renfe están disponibles sin clave API en **JSON*
 ### 2.2 `trip_updates` (una parada por viaje y verificación de `delay`)
 - **URLs:** `https://gtfsrt.renfe.com/trip_updates.json` (~76 KB) y `.pb` (~14 KB).
 - **Verificación de `delay` en `tu_00` (`199` ent.), `tu_60` (`177` ent.) y consulta en vivo `tu_live` (`168` ent.) — `544` entidades totales:**
-  - **`tripUpdate.delay`:** `0 / 544` entidades.
-  - **`arrival.delay`:** `0 / 544` entidades (solo aparece `arrival.time`).
-  - **`departure` / `departure.delay`:** `0 / 544` entidades.
-  - **Por qué difiere:** En nuestras capturas nocturnas de Cercanías (`2026-12-28`), el feed público omite `delay` y solo publica `arrival.time` en Unix segundos (a diferencia de otros feeds como `trip_updates_LD.json`, agregadores de terceros o franjas/versiones donde pueda incluirse `delay`).
-  - **Regla de diseño:** Si en otra franja o actualización `arrival.delay` o `tripUpdate.delay` están presentes, se usan como **fuente principal**; si faltan (como en el `100 %` de nuestras capturas), se calcula frente a `stop_times.txt` (que además actúa como **validación cruzada** cuando `delay` exista).
+  - En las `544` entidades inspeccionadas, los campos `tripUpdate.delay`, `arrival.delay` y `departure.delay` están **literalmente ausentes** del JSON (`0 / 544` apariciones; no vienen como `0`, sino omitidos).
+  - Ejemplo literal de entidad real (`tu_00`, viaje con `+9 min` reales frente a horario):
+    ```json
+    {
+      "id": "TUUPDATE_1061L75168C10",
+      "tripUpdate": {
+        "trip": { "tripId": "1061L75168C10", "scheduleRelationship": "SCHEDULED" },
+        "stopTimeUpdate": [{ "arrival": { "time": "1798495620" }, "stopId": "18004" }],
+        "vehicle": { "wheelchairAccessible": "WHEELCHAIR_INACCESSIBLE" }
+      }
+    }
+    ```
+  - **Regla de diseño:** Aunque en otra franja o versión aparezca `delay`, un `delay = 0` no garantiza puntualidad. Por tanto:
+    1. **Fuente principal:** `retraso = arrival.time - hora_programada` (`stop_times.txt`).
+    2. **`delay` del feed:** solo validación cruzada cuando sea `!= 0` (si difiere en `> 60 s` del calculado, se registra en el contador de discrepancias de `?debug=1`).
 - **Una parada por viaje:** Confirmado al `100 %`: cada `tripUpdate` con `scheduleRelationship: "SCHEDULED"` trae **exactamente `1` elemento en `stopTimeUpdate`** (`198/198` en `tu_00`, `176/176` en `tu_60`, `167/167` en `tu_live`), correspondiente a la **próxima parada**; los `CANCELED` (`1` en cada muestra) traen `stopTimeUpdate` vacío (`0`).
 
 ### 2.3 `alerts`

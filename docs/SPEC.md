@@ -5,7 +5,11 @@
 2. **Principio de verdad:**
    - Todo dato etiquetado **«en directo»** proviene de `gtfsrt.renfe.com` y muestra la hora del último paquete recibido.
    - Si el feed falla (error HTTP/red, como el de la muestra `23`) o su `header.timestamp` supera el umbral de frescura (`> 90 s` respecto a la hora actual), se muestra aviso visible y se degrada a horarios teóricos del GTFS estático etiquetados **«horario, no en directo»**.
-   - El feed de Renfe **no es GPS continuo**: las posiciones `STOPPED_AT` e `INCOMING_AT` están fijadas en estación (`100 % <= 100 m` de parada) y solo `IN_TRANSIT_TO` aporta posiciones intermedias (`73,1 % > 100 m`). Entre reportes (mediana `20 s`, p95 `40 s`), el avance se interpola sobre la vía indicando **«Posición estimada sobre la vía entre reportes de Renfe (refresco ~20 s, p95 ≤ 40 s; posiciones en parada fijadas en estación)»**. Nunca se crean trenes inexistentes ni se elimina un tren por una única muestra recortada.
+   - El feed de Renfe **no es GPS continuo**: `43,8 %` de los vehículos comparten coordenadas exactas y solo el `22,0 %` cambia de posición entre muestras consecutivas (`20 s`). Por decisión de producto, el movimiento en el mapa se calcula así:
+     - `STOPPED_AT`: en la parada (`stopId`).
+     - `INCOMING_AT`: cerca de la parada anterior a la próxima.
+     - `IN_TRANSIT_TO`: con GPS cuando cambia entre muestras, y en su defecto progreso por tiempo entre la última parada y la próxima según `arrival.time`.
+     - Etiqueta visible en la interfaz: **«posición estimada»**. Nunca se crean trenes inexistentes ni se elimina un tren por una única muestra recortada.
    - **Vía/andén:** El parser aplica regex estricta `/PLATF\.\((\d+)\)/`. Tokens no numéricos como `PLATF.(AP)` o `PLATF.(-)` se tratan como **«sin vía numérica»** y no se muestran ni se estiman.
    - **Próximos trenes por estación:** Como cada `tripUpdate` trae `1` sola `stopTimeUpdate` (la próxima parada), esa parada usa retraso **«en directo»** y las paradas siguientes del viaje usan **«retraso propagado (estimado)»**. Se contemplan `trip.scheduleRelationship = CANCELED` y `stopTimeUpdate.scheduleRelationship = SKIPPED`.
 3. **Privacidad:** Sin cuentas, sin analítica ni seguimiento, sin guardar ubicaciones de usuario en servidor. La geolocalización es opcional, bajo permiso explícito y procesada exclusivamente en el dispositivo.
@@ -22,7 +26,7 @@
 - **Backend (Cloudflare Worker):**
   - Proxy CORS hacia `gtfsrt.renfe.com` (`vehicle_positions.json`, `trip_updates.json`, `alerts.json`) con **caché de `20 s`** mediante **Cloudflare Cache API**.
   - Filtrado de entidades al núcleo de Madrid enlazando `tripId` contra el índice estático de Madrid (`route_id` prefijo `10`, tras `.trim()`).
-  - Cálculo de retraso: `arrival.delay` / `tripUpdate.delay` como fuente principal si está presente; `arrival.time - stop_times.arrival_time` (en `Europe/Madrid`, con horas `>= 24:00:00`, DST `mediodía - 12 h`, `calendar`/`calendar_dates`) como cálculo principal cuando `delay` falta y como validación cruzada (`<= 60 s`) cuando está presente.
+  - Cálculo de retraso: **fuente principal `arrival.time - stop_times.arrival_time`** (en `Europe/Madrid`, con horas `>= 24:00:00`, DST `mediodía - 12 h`, `calendar`/`calendar_dates`). El campo `delay` del feed se usa **solo como validación cruzada cuando sea `!= 0`**; si difiere del calculado en `> 60 s`, se registra en el contador de discrepancias expuesto en `?debug=1`.
   - **Presupuesto plan gratuito Workers:** `100.000` peticiones/día y `10 ms` de CPU por invocación. El índice estático de Madrid se precompila en build-time para que el Worker ejecute en `< 2 ms` de CPU.
 
 ### Almacenamiento histórico (E1): Durable Object Alarm + R2
