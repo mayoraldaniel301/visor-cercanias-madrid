@@ -59,7 +59,6 @@ body {
   background: var(--bg);
   color: var(--text);
   line-height: 1.45;
-  transition: background-color 150ms ease, color 150ms ease;
 }
 
 .tabular {
