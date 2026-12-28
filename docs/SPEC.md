@@ -4,9 +4,10 @@
 1. **Independencia:** Aviso permanente y visible: *«App independiente, sin relación con Renfe ni Adif»*. Cero logotipos ni imágenes de Renfe.
 2. **Principio de verdad:**
    - Todo dato etiquetado **«en directo»** proviene de `gtfsrt.renfe.com` y muestra la hora del último paquete recibido.
-   - Si el feed falla (error HTTP/red, como los fallos transitorios observados en `docs/FUENTES.md`) o su `header.timestamp` supera el umbral de frescura (`> 90 s` respecto a la hora actual), se muestra aviso visible y se degrada a horarios teóricos del GTFS estático etiquetados **«horario, no en directo»**.
-   - Entre dos posiciones reales (mediana `20 s`, p95 `40 s`), el avance se interpola sobre la vía indicando **«Posición estimada entre actualizaciones (refresco cada ~20 s, p95 ≤ 40 s)»**. Nunca se crean trenes inexistentes, ni se elimina un tren por una única muestra recortada.
-   - La vía/andén solo se muestra si `vehicle.label` contiene `PLATF.(X)`; nunca se estima.
+   - Si el feed falla (error HTTP/red, como el de la muestra `23`) o su `header.timestamp` supera el umbral de frescura (`> 90 s` respecto a la hora actual), se muestra aviso visible y se degrada a horarios teóricos del GTFS estático etiquetados **«horario, no en directo»**.
+   - El feed de Renfe **no es GPS continuo**: las posiciones `STOPPED_AT` e `INCOMING_AT` están fijadas en estación (`100 % <= 100 m` de parada) y solo `IN_TRANSIT_TO` aporta posiciones intermedias (`73,1 % > 100 m`). Entre reportes (mediana `20 s`, p95 `40 s`), el avance se interpola sobre la vía indicando **«Posición estimada sobre la vía entre reportes de Renfe (refresco ~20 s, p95 ≤ 40 s; posiciones en parada fijadas en estación)»**. Nunca se crean trenes inexistentes ni se elimina un tren por una única muestra recortada.
+   - **Vía/andén:** El parser aplica regex estricta `/PLATF\.\((\d+)\)/`. Tokens no numéricos como `PLATF.(AP)` o `PLATF.(-)` se tratan como **«sin vía numérica»** y no se muestran ni se estiman.
+   - **Próximos trenes por estación:** Como cada `tripUpdate` trae `1` sola `stopTimeUpdate` (la próxima parada), esa parada usa retraso **«en directo»** y las paradas siguientes del viaje usan **«retraso propagado (estimado)»**. Se contemplan `trip.scheduleRelationship = CANCELED` y `stopTimeUpdate.scheduleRelationship = SKIPPED`.
 3. **Privacidad:** Sin cuentas, sin analítica ni seguimiento, sin guardar ubicaciones de usuario en servidor. La geolocalización es opcional, bajo permiso explícito y procesada exclusivamente en el dispositivo.
 
 ---
@@ -19,9 +20,9 @@
   - Proyección sobre polilínea de vía, interpolación entre actualizaciones y cálculo de ETA por distancia real en metros de polilínea.
   - **Corrección previa obligatoria:** El algoritmo heredado de `cercanias-sim` fallaba en líneas con lazo (`C7`: `31–39 %` de error). Se sustituirá por **proyección secuencial por índice de vértice monótono**, revisada para todas las líneas (`C1–C10`), validada con tests en Rust y con una polilínea sintética en lazo.
 - **Backend (Cloudflare Worker):**
-  - Proxy CORS hacia `gtfsrt.renfe.com` (`vehicle_positions.json`, `trip_updates.json`, `alerts.json`) con **caché de `20 s`** mediante **Cloudflare Cache API** (fijado a partir de la mediana empírica de `20,0 s`).
+  - Proxy CORS hacia `gtfsrt.renfe.com` (`vehicle_positions.json`, `trip_updates.json`, `alerts.json`) con **caché de `20 s`** mediante **Cloudflare Cache API**.
   - Filtrado de entidades al núcleo de Madrid enlazando `tripId` contra el índice estático de Madrid (`route_id` prefijo `10`, tras `.trim()`).
-  - Cálculo de retraso real por parada comparando `arrival.time` frente a `stop_times.txt` (en `Europe/Madrid`, con soporte de horas `>= 24:00:00`, DST según regla GTFS `mediodía - 12 h`, `calendar.txt`/`calendar_dates.txt`, y estado `CANCELED`).
+  - Cálculo de retraso: `arrival.delay` / `tripUpdate.delay` como fuente principal si está presente; `arrival.time - stop_times.arrival_time` (en `Europe/Madrid`, con horas `>= 24:00:00`, DST `mediodía - 12 h`, `calendar`/`calendar_dates`) como cálculo principal cuando `delay` falta y como validación cruzada (`<= 60 s`) cuando está presente.
   - **Presupuesto plan gratuito Workers:** `100.000` peticiones/día y `10 ms` de CPU por invocación. El índice estático de Madrid se precompila en build-time para que el Worker ejecute en `< 2 ms` de CPU.
 
 ### Almacenamiento histórico (E1): Durable Object Alarm + R2
@@ -43,10 +44,10 @@ Dado que Cron Triggers tiene un intervalo mínimo de `1 minuto`, el muestreo cad
 ---
 
 ## 3. Alcance del MVP (Etapas 1–5)
-1. **Inicio y buscador (Etapa 1a):** Estaciones cercanas (con permiso de ubicación) o buscador de estación y línea con autocompletado insensible a tildes y mayúsculas. Próximos trenes con minutos restantes (retraso ya sumado), destino y vía (si el feed la da). Enlaces compartibles (`?estacion=`, `?linea=`, `?tren=`).
+1. **Inicio y buscador (Etapa 1a):** Estaciones cercanas (con permiso de ubicación) o buscador de estación y línea con autocompletado insensible a tildes y mayúsculas. Próximos trenes con minutos restantes (retraso real en próxima parada y retraso propagado etiquetado en las siguientes), destino y vía numérica (si el feed la da). Enlaces compartibles (`?estacion=`, `?linea=`, `?tren=`).
 2. **Almacenamiento histórico en segundo plano (Etapa 1b):** Alarma de Durable Object cada `30 s` + snapshots comprimidos en R2 (retención `48 h`). **No se empieza 1b hasta cerrar 1a.**
-3. **Mapa y ficha de tren (Etapa 2):** Trenes reales sobre la vía (`<= 25 m` de la polilínea de su línea y sentido). Ficha de tren con línea, destino, todas sus paradas con hora y retraso, y posición en el mapa.
-4. **«Ver llegar» + ETA (Etapa 3):** Cámara siguiendo al tren elegido hasta la estación del usuario con zoom continuo mapa -> estación -> convoy sin saltos ni deriva. Túneles con estilo propio (banda discontinua, bocas, tren atenuado). Tarjeta flotante: línea, destino, *«llega en X min»*, retraso con color por estado y vía si se conoce.
+3. **Mapa y ficha de tren (Etapa 2):** Trenes reales sobre la vía (`<= 25 m` de la polilínea para posiciones intermedias `IN_TRANSIT_TO` y posición proyectada/interpolada). Ficha de tren con línea, destino, todas sus paradas con hora y retraso, y posición en el mapa.
+4. **«Ver llegar» + ETA (Etapa 3):** Cámara siguiendo al tren elegido hasta la estación del usuario con zoom continuo mapa -> estación -> convoy sin saltos ni deriva. Túneles con estilo propio (banda discontinua, bocas, tren atenuado). Tarjeta flotante: línea, destino, *«llega en X min»*, retraso con color por estado y vía numérica si se conoce.
 5. **Estado de la red, líneas y avisos (Etapa 4):** Nº de trenes circulando ahora, cuántos llevan `>= 5 min` de retraso, avisos de `alerts` por línea, y vistas de líneas `C1–C10` (estado, estaciones, horario).
 6. **Mis trayectos, móvil, PWA y rendimiento (Etapa 5):** Trayectos guardados en `localStorage`. Diseño móvil vertical primero (`390x844` y `360x740`, buscador arriba, tarjeta abajo, sin solapamientos). PWA instalable con modo offline básico (mapa + horarios teóricos).
 
@@ -61,15 +62,16 @@ Dado que Cron Triggers tiene un intervalo mínimo de `1 minuto`, el muestreo cad
 ---
 
 ## 5. Criterios de aceptación medibles
-1. **Precisión geométrica:** La posición mostrada de cada tren real queda a **`<= 25 m`** de la polilínea de su línea y sentido.
+1. **Precisión geométrica:** La posición mostrada en vía queda a **`<= 25 m`** de la polilínea de su línea y sentido para posiciones intermedias (`IN_TRANSIT_TO`) y posición proyectada/interpolada *(las coordenadas en `STOPPED_AT`/`INCOMING_AT` vienen fijadas en estación por el feed)*.
 2. **Coherencia velocidad / ETA:** ETA calculada con la misma distancia en metros de polilínea que el movimiento; error entre velocidad en pantalla y velocidad calculada **`<= 5 %`** a `zoom >= 15`, medido en **3 trenes y 3 velocidades**, con tabla de resultados.
 3. **Tiempo de apertura:** Desde abrir la app hasta ver los próximos trenes de una estación: **`< 3 s`** con caché (o causa documentada si se supera).
 4. **Rendimiento:** Medido durante **`60 s`** en 3 dispositivos (PC con GPU, portátil con gráfica integrada, móvil medio), reportando FPS medio y p5 y condiciones exactas. Objetivo **`>= 55 FPS`** en PC y **`>= 30 FPS`** en móvil (SwiftShader no cuenta como medición GPU).
 5. **Batería de tests automatizados:**
    - Filtro de núcleo (rechazo explícito de vehículos de otros núcleos).
    - Caída / desactualización del feed y degradación a GTFS teórico.
+   - Parser de vía (`PLATF.(2)` numérico vs `PLATF.(AP)` / `PLATF.(-)` sin vía).
    - Interpolación sobre polilínea.
-   - Cálculo de ETA y de retrasos (`>= 24:00:00`, DST, `CANCELED`).
+   - Cálculo de ETA y de retrasos (`delay` directo + validación cruzada contra `stop_times.txt` `<= 60 s`, `>= 24:00:00`, DST, `CANCELED`, `SKIPPED`).
    - Proyección secuencial en líneas con lazo (`C7` y polilínea sintética en lazo).
    - Enlaces compartibles (`?estacion=`, `?linea=`, `?tren=`).
    - Presencia visible de atribución CC BY 4.0 / ODbL y aviso de independencia.
