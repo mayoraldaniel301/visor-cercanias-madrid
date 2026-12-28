@@ -186,6 +186,18 @@ describe("Cálculo de retraso: regla principal y validación cruzada", () => {
     expect(res.delaySec).toBe(180);
   });
 
+  it("descarta desviaciones fuera de rango razonable (|retraso| > 60 min, ej. -287 min)", () => {
+    const refMadrugada = Math.floor(Date.parse("2026-12-29T00:40:00+01:00") / 1000);
+    const arrReal = Math.floor(Date.parse("2026-12-29T01:12:00+01:00") / 1000);
+    // Programado 05:59 (21540 s) -> diferencia -287 min -> debe descartarse (null)
+    const res = computeDelayWithValidation({
+      arrivalTimeUnix: arrReal,
+      scheduledSec: 5 * 3600 + 59 * 60,
+      referenceUnix: refMadrugada,
+    });
+    expect(res.delaySec).toBeNull();
+  });
+
   it("propaga retraso a paradas siguientes y contempla CANCELED y SKIPPED", () => {
     const tripId = "1061L20516C4b";
     const compact = INDEX.trips[tripId];

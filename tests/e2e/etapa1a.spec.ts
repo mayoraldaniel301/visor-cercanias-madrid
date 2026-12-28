@@ -95,4 +95,20 @@ test.describe("Etapa 1a E2E + Accesibilidad AA", () => {
       expect(results.violations, `Violaciones axe en tema=${tema}`).toEqual([]);
     }
   });
+
+  test("7. Vista Ver llegar con datos reales y pestañas Mapa/Paradas/Detalle", async ({ page }) => {
+    await page.clock.install({ time: new Date("2026-12-29T09:00:00+01:00") });
+    await page.route("**/api/live", (route) => route.fulfill({ json: MOCK_LIVE_OK }));
+    await page.goto("/?estacion=18000");
+    const firstCard = page.locator(".dep-card").first();
+    await expect(firstCard).toBeVisible();
+    await firstCard.click();
+
+    await expect(page.locator(".vl-header")).toContainText("Ver llegar");
+    await expect(page.locator('[data-vltab="mapa"]')).toBeVisible();
+    await page.locator('[data-vltab="paradas"]').click();
+    await expect(page.locator(".stop-row").first()).toBeVisible();
+    await page.locator('[data-vltab="detalle"]').click();
+    await expect(page.locator(".vl-list-panel")).toContainText("ID de viaje");
+  });
 });

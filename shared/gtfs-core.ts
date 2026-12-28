@@ -214,9 +214,12 @@ export function isServiceActiveOnDate(service: CompactService, yyyymmdd: number,
   return (daysMask & (1 << weekdayBit)) !== 0;
 }
 
+export const MAX_REASONABLE_DELAY_SEC = 3600; // Descartar desviaciones > 60 min (error de emparejamiento nocturno/cambio de día)
+
 /**
  * Regla principal de retraso:
  * - Fuente principal: arrivalTimeUnix - scheduledUnix (stop_times.txt).
+ * - Descarta desviaciones fuera de rango razonable (|retraso| > 60 min).
  * - feedDelaySec: solo validación cruzada cuando sea != 0; si |feedDelaySec - computed| > 60 s -> discrepancy.
  */
 export function computeDelayWithValidation(params: {
@@ -225,7 +228,7 @@ export function computeDelayWithValidation(params: {
   referenceUnix: number;
   feedDelaySec?: number | null;
 }): {
-  delaySec: number;
+  delaySec: number | null;
   scheduledUnix: number;
   discrepancy: boolean;
   diffSec: number;
@@ -236,17 +239,20 @@ export function computeDelayWithValidation(params: {
     serviceDate = addDaysYyyymmdd(serviceDate, -1);
   }
   const scheduledUnix = scheduledUnixFromServiceDate(serviceDate, params.scheduledSec);
-  const delaySec = params.arrivalTimeUnix - scheduledUnix;
+  const rawDelaySec = params.arrivalTimeUnix - scheduledUnix;
+  if (Math.abs(rawDelaySec) > MAX_REASONABLE_DELAY_SEC) {
+    return { delaySec: null, scheduledUnix, discrepancy: false, diffSec: 0 };
+  }
 
   let discrepancy = false;
   let diffSec = 0;
   if (params.feedDelaySec !== undefined && params.feedDelaySec !== null && params.feedDelaySec !== 0) {
-    diffSec = Math.abs(params.feedDelaySec - delaySec);
+    diffSec = Math.abs(params.feedDelaySec - rawDelaySec);
     if (diffSec > 60) {
       discrepancy = true;
     }
   }
-  return { delaySec, scheduledUnix, discrepancy, diffSec };
+  return { delaySec: rawDelaySec, scheduledUnix, discrepancy, diffSec };
 }
 
 export function buildMadridLiveFeed(
@@ -356,7 +362,7 @@ export function buildMadridLiveFeed(
         });
         delaySec = res.delaySec;
         delayDiscrepancy = res.discrepancy;
-        if (res.discrepancy && feedDelayRaw !== null) {
+        if (res.discrepancy && res.delaySec !== null && feedDelayRaw !== null) {
           discrepancies.push({
             tripId: tid,
             stopId: nextStopId,
@@ -501,12 +507,14 @@ export function getStationDepartures(
 
       let expectedUnix = scheduledUnix;
       let source: DepartureSource = "propagated";
-      if (isExactNextStop && tr.nextArrivalUnix !== null) {
+      if (isExactNextStop && tr.nextArrivalUnix !== null && tr.delaySec !== null) {
         expectedUnix = tr.nextArrivalUnix;
         source = "live";
-      } else if (tr.delaySec !== null) {
+      } else if (tr.delaySec !== null && Math.abs(tr.delaySec) <= MAX_REASONABLE_DELAY_SEC) {
         expectedUnix = scheduledUnix + tr.delaySec;
         source = "propagated";
+      } else {
+        source = "scheduled";
       }
 
       if (expectedUnix < nowUnixSec - 60 || expectedUnix > nowUnixSec + windowSec) continue;

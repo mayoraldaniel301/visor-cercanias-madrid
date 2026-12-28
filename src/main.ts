@@ -18,18 +18,18 @@ const API_BASE =
 const DEFAULT_STATION_ID = "18000"; // Madrid-Atocha Cercanías
 const MIN_POLL_INTERVAL_MS = 20_000;
 
-const LINE_PALETTE: Record<string, { bg: string; fg: string }> = {
+const LINE_PALETTE: Record<string, { bg: string; fg: string; ramal?: "a" | "b" }> = {
   C1: { bg: "#DC2626", fg: "#FFFFFF" },
   C2: { bg: "#1D4ED8", fg: "#FFFFFF" },
   C2c: { bg: "#1E40AF", fg: "#FFFFFF" },
   C3: { bg: "#7E22CE", fg: "#FFFFFF" },
   C4: { bg: "#FACC15", fg: "#0B1B36" },
-  C4a: { bg: "#F97316", fg: "#0B1B36" },
-  C4b: { bg: "#BE185D", fg: "#FFFFFF" },
+  C4a: { bg: "#F97316", fg: "#0B1B36", ramal: "a" },
+  C4b: { bg: "#BE185D", fg: "#FFFFFF", ramal: "b" },
   C5: { bg: "#15803D", fg: "#FFFFFF" },
   C7: { bg: "#0F766E", fg: "#FFFFFF" },
-  C8a: { bg: "#334155", fg: "#FFFFFF" },
-  C8b: { bg: "#475569", fg: "#FFFFFF" },
+  C8a: { bg: "#334155", fg: "#FFFFFF", ramal: "a" },
+  C8b: { bg: "#475569", fg: "#FFFFFF", ramal: "b" },
   C9: { bg: "#B45309", fg: "#FFFFFF" },
   C10: { bg: "#4D7C0F", fg: "#FFFFFF" },
 };
@@ -38,11 +38,15 @@ let lastFetchMs = 0;
 let pollTimer: number | null = null;
 
 type ThemeMode = "light" | "dark";
+type ViewMode = "main" | "ver-llegar";
+type VlTab = "mapa" | "paradas" | "detalle";
 
 interface AppState {
   stationId: string;
   lineFilter: string | null;
   selectedTrainId: string | null;
+  view: ViewMode;
+  vlTab: VlTab;
   debug: boolean;
   theme: ThemeMode;
   loading: boolean;
@@ -50,9 +54,33 @@ interface AppState {
   liveFeed: LiveFeedResponse | null;
   departures: StationDeparture[];
   nearest: Array<{ id: string; name: string; distanceM: number; lines: string[] }>;
+  favorites: string[];
   geoMessage: string | null;
   copyMessage: string | null;
   searchQuery: string;
+}
+
+function loadFavorites(): string[] {
+  try {
+    const raw = localStorage.getItem("visor_favs");
+    return raw ? (JSON.parse(raw) as string[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function toggleFavorite(stationId: string): void {
+  const idx = state.favorites.indexOf(stationId);
+  if (idx >= 0) {
+    state.favorites.splice(idx, 1);
+  } else {
+    state.favorites.push(stationId);
+  }
+  try {
+    localStorage.setItem("visor_favs", JSON.stringify(state.favorites));
+  } catch {
+    // ignorar
+  }
 }
 
 function resolveInitialTheme(): ThemeMode {
@@ -79,6 +107,7 @@ function applyTheme(theme: ThemeMode): void {
 }
 
 const initialParams = parseUrlParams(window.location.search);
+const initialSp = new URLSearchParams(window.location.search);
 const initialStation =
   initialParams.estacion && INDEX.stops[initialParams.estacion]
     ? initialParams.estacion
@@ -88,6 +117,8 @@ const state: AppState = {
   stationId: initialStation,
   lineFilter: initialParams.linea,
   selectedTrainId: initialParams.tren,
+  view: initialSp.get("vista") === "ver-llegar" && initialParams.tren ? "ver-llegar" : "main",
+  vlTab: "mapa",
   debug: initialParams.debug,
   theme: resolveInitialTheme(),
   loading: true,
@@ -95,6 +126,7 @@ const state: AppState = {
   liveFeed: null,
   departures: [],
   nearest: [],
+  favorites: loadFavorites(),
   geoMessage: null,
   copyMessage: null,
   searchQuery: "",
@@ -126,7 +158,11 @@ function syncUrl(): void {
     tren: state.selectedTrainId,
     debug: state.debug,
   });
-  window.history.replaceState(null, "", next);
+  const u = new URL(next);
+  if (state.view === "ver-llegar" && state.selectedTrainId) {
+    u.searchParams.set("vista", "ver-llegar");
+  }
+  window.history.replaceState(null, "", u.toString());
 }
 
 function recomputeDepartures(): void {
@@ -138,14 +174,11 @@ function recomputeDepartures(): void {
 }
 
 async function refreshLiveFeed(force = false): Promise<void> {
-  if (typeof document !== "undefined" && document.visibilityState === "hidden") {
-    return;
-  }
+  if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
   const nowMs = Date.now();
-  if (!force && lastFetchMs > 0 && nowMs - lastFetchMs < MIN_POLL_INTERVAL_MS) {
-    return;
-  }
+  if (!force && lastFetchMs > 0 && nowMs - lastFetchMs < MIN_POLL_INTERVAL_MS) return;
   lastFetchMs = nowMs;
+
   state.offline = typeof navigator !== "undefined" ? !navigator.onLine : false;
   if (state.offline) {
     state.loading = false;
@@ -213,15 +246,15 @@ function sourceBadge(dep: StationDeparture): { cls: string; text: string } {
   return { cls: "scheduled", text: "◷ Horario, no en directo" };
 }
 
-function lineColors(line: string, fallbackHex: string): { bg: string; fg: string } {
-  return LINE_PALETTE[line] ?? { bg: `#${fallbackHex || "334155"}`, fg: "#FFFFFF" };
+function lineColors(line: string, fallbackHex = "334155"): { bg: string; fg: string; ramal?: "a" | "b" } {
+  return LINE_PALETTE[line] ?? { bg: `#${fallbackHex}`, fg: "#FFFFFF" };
 }
 
 function renderStatusPill(): string {
   if (state.loading) {
     return `<div class="status-pill" data-testid="feed-status" aria-live="polite">
       <span class="status-icon degraded" aria-hidden="true">◷</span>
-      <span>Consultando datos en directo de Renfe...</span>
+      <span>Consultando datos en directo...</span>
     </div>`;
   }
   const live = state.liveFeed;
@@ -234,184 +267,426 @@ function renderStatusPill(): string {
     </div>`;
   }
   const reason = state.offline
-    ? "Sin conexión a internet (datos teóricos locales)"
-    : `${live?.degradedReason ?? "Feed no disponible"} — mostrando horario teórico`;
+    ? "Sin conexión a internet"
+    : `${live?.degradedReason ?? "Feed no disponible"}`;
   return `<div class="status-pill" data-testid="feed-status" aria-live="polite">
     <span class="status-icon ${state.offline ? "offline" : "degraded"}" aria-hidden="true">◷</span>
     <span>Horario, no en directo · ${reason}</span>
   </div>`;
 }
 
+function renderSchematicMapSvg(): string {
+  return `<svg class="map-svg" viewBox="0 0 420 260" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <path d="M25,45 Q130,100 200,125 L215,165 L360,120" stroke="#DC2626" stroke-width="2.5" fill="none"/>
+    <path d="M200,30 L205,125 L215,165 L395,138" stroke="#1D4ED8" stroke-width="2.5" fill="none"/>
+    <path d="M185,20 L200,125 L215,165 L285,250" stroke="#7E22CE" stroke-width="2.5" fill="none"/>
+    <path d="M170,18 L205,72 L205,125 L215,165 L215,250" stroke="#FACC15" stroke-width="2.5" fill="none"/>
+    <path d="M258,28 L205,72" stroke="#F97316" stroke-width="2.5" fill="none"/>
+    <path d="M148,18 L205,72" stroke="#BE185D" stroke-width="2.5" fill="none"/>
+    <path d="M35,185 Q140,182 215,165 Q225,215 170,250" stroke="#15803D" stroke-width="2.5" fill="none"/>
+    <path d="M148,152 Q185,115 205,125 L215,165 L350,145" stroke="#0F766E" stroke-width="2.5" fill="none"/>
+    <path d="M30,50 L112,95 L148,152" stroke="#475569" stroke-width="2.2" fill="none"/>
+    <circle cx="215" cy="165" r="8" fill="var(--accent)" stroke="#ffffff" stroke-width="2.5"/>
+  </svg>
+  <div class="map-badge">Mapa ilustrativo · Mapa en vivo en Etapa 2</div>`;
+}
+
+function renderVerLlegar(): string {
+  const tripId = state.selectedTrainId ?? "";
+  const compact = INDEX.trips[tripId];
+  const liveTrain = state.liveFeed?.trains.find((t) => t.tripId === tripId);
+  const dep = state.departures.find((d) => d.tripId === tripId);
+  const stop = INDEX.stops[state.stationId];
+  const isFav = state.favorites.includes(state.stationId);
+
+  if (!compact) {
+    state.view = "main";
+    return "";
+  }
+
+  const [routeIdx, , patternIdx, startSec, headsignIdx] = compact;
+  const route = INDEX.routes[routeIdx];
+  const pattern = INDEX.patterns[patternIdx];
+  const headsign = INDEX.headsigns[headsignIdx] ?? route.longName;
+  const lc = lineColors(route.shortName, route.color);
+
+  const originName = INDEX.stops[pattern.stops[0]]?.name ?? pattern.stops[0];
+  const targetIdx = Math.max(0, pattern.stops.indexOf(state.stationId));
+  const nextIdx = liveTrain?.nextStopId ? pattern.stops.indexOf(liveTrain.nextStopId) : -1;
+  const progressPct =
+    targetIdx > 0 && nextIdx >= 0
+      ? Math.min(95, Math.max(10, Math.round((nextIdx / targetIdx) * 100)))
+      : 50;
+
+  const nextStopName =
+    (liveTrain?.nextStopId && INDEX.stops[liveTrain.nextStopId]?.name) ||
+    INDEX.stops[pattern.stops[Math.min(targetIdx, Math.max(0, nextIdx))]]?.name ||
+    stop?.name ||
+    "—";
+
+  const delayInfo = dep ? formatDelayInfo(dep) : null;
+  const etaText = dep?.canceled
+    ? "Cancelado"
+    : dep
+      ? `Llega en ${dep.minutesAway} min`
+      : "En seguimiento";
+
+  let tabBody = "";
+  if (state.vlTab === "mapa") {
+    tabBody = `
+      <div class="vl-map-area">
+        <svg viewBox="0 0 390 480" preserveAspectRatio="xMidYMid slice" style="width:100%;height:100%" aria-hidden="true">
+          <rect width="390" height="480" fill="var(--map-bg)"/>
+          <rect x="20" y="30" width="90" height="65" rx="6" fill="var(--map-block)"/>
+          <rect x="240" y="40" width="120" height="80" rx="6" fill="var(--map-block)"/>
+          <rect x="260" y="150" width="100" height="90" rx="6" fill="var(--map-park)"/>
+          <rect x="25" y="190" width="110" height="110" rx="6" fill="var(--map-block)"/>
+          <path d="M0,130 L390,175 M140,0 L110,480 M230,0 L250,480" stroke="var(--map-street)" stroke-width="10"/>
+          <line x1="20" y1="50" x2="150" y2="155" stroke="var(--tunnel-band)" stroke-width="22" stroke-dasharray="10 6"/>
+          <line x1="20" y1="50" x2="360" y2="325" stroke="#94a3b8" stroke-width="8"/>
+          <line x1="20" y1="50" x2="360" y2="325" stroke="${lc.bg}" stroke-width="3"/>
+          <path d="M136,172 L164,138" stroke="var(--text)" stroke-width="6" stroke-linecap="round"/>
+          <g transform="translate(175, 175) rotate(38.9)">
+            <g opacity="0.35">
+              <rect x="-86" y="-11" width="54" height="22" rx="4" fill="#f8fafc" stroke="${lc.bg}" stroke-width="2"/>
+              <rect x="-78" y="-7" width="12" height="14" rx="2" fill="#334155"/>
+              <rect x="-60" y="-7" width="12" height="14" rx="2" fill="#334155"/>
+            </g>
+            <path d="M-28,-11 L32,-11 Q48,-11 52,0 Q48,11 32,11 L-28,11 Z" fill="#ffffff" stroke="${lc.bg}" stroke-width="2.2"/>
+            <rect x="-20" y="-7" width="14" height="14" rx="2" fill="#334155"/>
+            <rect x="0" y="-7" width="14" height="14" rx="2" fill="#334155"/>
+            <path d="M26,-8 L42,-6 Q46,0 42,6 L26,8 Z" fill="#0f172a"/>
+            <line x1="-28" y1="0" x2="32" y2="0" stroke="${lc.bg}" stroke-width="2.5"/>
+          </g>
+          <circle cx="290" cy="268" r="9" fill="${lc.bg}" stroke="#ffffff" stroke-width="2.5"/>
+        </svg>
+        <div class="map-badge" style="top:12px;bottom:auto;left:12px">Ilustración provisional · Mapa en vivo en Etapa 2</div>
+        <div class="vl-float">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+            <span class="line-badge" style="background:${lc.bg};color:${lc.fg};margin:0">${route.shortName}</span>
+            <span class="sub">hacia ${headsign}</span>
+          </div>
+          <div class="vl-eta tabular">${etaText}</div>
+          <div class="sub">Próxima parada: ${nextStopName}</div>
+          <div class="prog-endpoints">
+            <span>Desde ${originName}</span>
+            <span>A ${stop?.name ?? state.stationId}</span>
+          </div>
+          <div class="prog-track">
+            <div class="prog-fill" style="width:${progressPct}%"></div>
+            <div class="prog-dot" style="left:${progressPct}%"></div>
+          </div>
+          <div style="display:flex;justify-content:space-between;font-size:0.84rem;font-weight:700">
+            ${delayInfo ? `<span class="${delayInfo.cls} tabular">${delayInfo.text}</span>` : `<span class="sub">Horario teórico</span>`}
+            ${dep?.platform ? `<span>Vía ${dep.platform}</span>` : `<span></span>`}
+          </div>
+          <div class="est-pill">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
+            <span>${liveTrain ? "Posición estimada entre reportes de Renfe" : "Horario, no en directo (sin reporte en vivo)"}</span>
+          </div>
+        </div>
+      </div>
+    `;
+  } else if (state.vlTab === "paradas") {
+    const nowParts = new Date();
+    const baseDaySec = Math.floor(
+      Date.UTC(nowParts.getUTCFullYear(), nowParts.getUTCMonth(), nowParts.getUTCDate(), 0, 0, 0) / 1000
+    );
+    tabBody = `
+      <div class="vl-list-panel">
+        ${pattern.stops
+          .map((sid, idx) => {
+            const stName = INDEX.stops[sid]?.name ?? sid;
+            const sec = startSec + pattern.offsets[idx];
+            const hh = String(Math.floor(sec / 3600) % 24).padStart(2, "0");
+            const mm = String(Math.floor((sec % 3600) / 60)).padStart(2, "0");
+            const isTarget = sid === state.stationId;
+            const isNext = sid === liveTrain?.nextStopId;
+            return `<div class="stop-row ${isTarget ? "highlight" : ""}" data-base="${baseDaySec}">
+              <div>
+                <strong>${stName}</strong>
+                ${isTarget ? `<div class="sub">Tu estación</div>` : isNext ? `<div class="sub">Próxima parada del tren</div>` : ""}
+              </div>
+              <span class="tabular" style="font-weight:700">${hh}:${mm}</span>
+            </div>`;
+          })
+          .join("")}
+      </div>
+    `;
+  } else {
+    tabBody = `
+      <div class="vl-list-panel">
+        <div class="stop-row"><span>ID de viaje (GTFS)</span><strong class="tabular">${tripId}</strong></div>
+        <div class="stop-row"><span>Línea y recorrido</span><strong>${route.shortName} · ${route.longName}</strong></div>
+        <div class="stop-row"><span>Estado en directo</span><strong>${liveTrain ? liveTrain.currentStatus : "Sin señal en directo"}</strong></div>
+        <div class="stop-row"><span>Último paquete</span><strong class="tabular">${state.liveFeed?.feedTimestamp ? formatClock(state.liveFeed.feedTimestamp) : "—"}</strong></div>
+      </div>
+    `;
+  }
+
+  return `
+    <div class="vl-shell">
+      <header class="vl-header">
+        <div class="vl-title">
+          <button id="btn-vl-back" class="icon-btn" type="button" aria-label="Volver a estación">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m15 18-6-6 6-6"/></svg>
+          </button>
+          <span>Ver llegar</span>
+        </div>
+        <button id="btn-fav" class="icon-btn ${isFav ? "fav-active" : ""}" type="button" aria-label="Guardar estación favorita">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="${isFav ? "currentColor" : "none"}" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+        </button>
+      </header>
+      <div class="vl-tabs" role="tablist">
+        <button class="vl-tab ${state.vlTab === "mapa" ? "active" : ""}" data-vltab="mapa" type="button" role="tab">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/></svg>
+          <span>Mapa</span>
+        </button>
+        <button class="vl-tab ${state.vlTab === "paradas" ? "active" : ""}" data-vltab="paradas" type="button" role="tab">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+          <span>Paradas</span>
+        </button>
+        <button class="vl-tab ${state.vlTab === "detalle" ? "active" : ""}" data-vltab="detalle" type="button" role="tab">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>
+          <span>Detalle</span>
+        </button>
+      </div>
+      <main class="vl-body">${tabBody}</main>
+      <footer class="legal">
+        App independiente, sin relación con Renfe ni Adif · Datos ferroviarios: Renfe/Adif (CC BY 4.0) ·
+        Cartografía: © OpenStreetMap contributors (ODbL)
+      </footer>
+    </div>
+  `;
+}
+
 function render(): void {
   const root = document.getElementById("app");
   if (!root) return;
 
+  if (state.view === "ver-llegar" && state.selectedTrainId && INDEX.trips[state.selectedTrainId]) {
+    root.innerHTML = renderVerLlegar();
+    document.getElementById("btn-vl-back")?.addEventListener("click", () => {
+      state.view = "main";
+      syncUrl();
+      render();
+    });
+    document.getElementById("btn-fav")?.addEventListener("click", () => {
+      toggleFavorite(state.stationId);
+      render();
+    });
+    root.querySelectorAll<HTMLButtonElement>("[data-vltab]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.vlTab = (btn.dataset.vltab as VlTab) || "mapa";
+        render();
+      });
+    });
+    return;
+  }
+
   const stop = INDEX.stops[state.stationId];
   const live = state.liveFeed;
+  const isFav = state.favorites.includes(state.stationId);
   const acResults = state.searchQuery ? searchCatalog(CATALOG, state.searchQuery, 8) : [];
 
   root.innerHTML = `
-    <div class="notice-bar">
-      <strong>App independiente, sin relación con Renfe ni Adif.</strong>
-      Datos abiertos Renfe (CC BY 4.0) · Cartografía OSM (ODbL).
-    </div>
+    <div class="app-shell">
+      <div class="left-col">
+        <div class="top-panel">
+          <div class="hero-top">
+            <h1>Visor Cercanías Madrid</h1>
+            <button
+              id="btn-theme"
+              class="btn"
+              type="button"
+              aria-label="Cambiar entre modo claro y oscuro"
+              data-testid="theme-toggle"
+            >
+              ${state.theme === "dark" ? "☀ Claro" : "☾ Oscuro"}
+            </button>
+          </div>
 
-    <main class="container">
-      <header class="hero">
-        <div class="hero-top">
-          <h1>Visor Cercanías Madrid</h1>
-          <button
-            id="btn-theme"
-            class="btn"
-            type="button"
-            aria-label="Cambiar entre modo claro y oscuro"
-            data-testid="theme-toggle"
-          >
-            ${state.theme === "dark" ? "☀ Claro" : "☾ Oscuro"}
-          </button>
-        </div>
-        ${renderStatusPill()}
-      </header>
+          <section class="search-box" aria-label="Buscador de estaciones y líneas">
+            <div class="search-row">
+              <input
+                id="station-search"
+                type="search"
+                placeholder="Buscar estación o línea..."
+                value="${state.searchQuery.replace(/"/g, "&quot;")}"
+                autocomplete="off"
+                aria-label="Buscar estación o línea de Cercanías Madrid"
+              />
+              <button id="btn-nearby" class="btn" type="button" aria-label="Buscar estaciones cerca de mí con ubicación local">Cerca de mí</button>
+            </div>
+            <div id="ac-host">
+              ${
+                acResults.length > 0
+                  ? `<div class="autocomplete" role="listbox" aria-label="Sugerencias de estaciones y líneas">
+                      ${acResults
+                        .map(
+                          (it) => `
+                        <button class="autocomplete-item" type="button" role="option" data-kind="${it.kind}" data-id="${it.id}">
+                          <span>${it.label}</span>
+                          <span class="sub">${it.sublabel}</span>
+                        </button>`
+                        )
+                        .join("")}
+                    </div>`
+                  : ""
+              }
+            </div>
+            ${state.geoMessage ? `<div class="sub">${state.geoMessage}</div>` : ""}
+            ${
+              state.nearest.length > 0
+                ? `<div class="line-chips">
+                    ${state.nearest
+                      .map(
+                        (n) =>
+                          `<button class="chip ${n.id === state.stationId ? "active" : ""}" style="background:var(--surface-2);color:var(--text)" data-near-id="${n.id}" type="button">${n.name} (${n.distanceM} m)</button>`
+                      )
+                      .join("")}
+                  </div>`
+                : ""
+            }
+          </section>
 
-      <section class="search-box" aria-label="Buscador de estaciones y líneas">
-        <div class="search-row">
-          <input
-            id="station-search"
-            type="search"
-            placeholder="Buscar estación o línea (ej. Atocha, Chamartin, C4a)..."
-            value="${state.searchQuery.replace(/"/g, "&quot;")}"
-            autocomplete="off"
-            aria-label="Buscar estación o línea de Cercanías Madrid"
-          />
-          <button id="btn-nearby" class="btn" type="button" aria-label="Buscar estaciones cerca de mí con ubicación local">Cerca de mí</button>
-        </div>
-        <div id="ac-host">
+          <div class="status-row">${renderStatusPill()}</div>
+
           ${
-            acResults.length > 0
-              ? `<div class="autocomplete" role="listbox" aria-label="Sugerencias de estaciones y líneas">
-                  ${acResults
-                    .map(
-                      (it) => `
-                    <button class="autocomplete-item" type="button" role="option" data-kind="${it.kind}" data-id="${it.id}">
-                      <span>${it.label}</span>
-                      <span class="sub">${it.sublabel}</span>
-                    </button>`
-                    )
-                    .join("")}
+            stop && stop.lines.length > 0
+              ? `<div class="chips-wrap">
+                  <div class="line-chips" role="group" aria-label="Filtrar por línea">
+                    <button class="chip ${!state.lineFilter ? "active" : ""}" style="background:var(--text);color:var(--bg)" data-line="" type="button">Todas</button>
+                    ${stop.lines
+                      .map((ln) => {
+                        const lc = lineColors(ln);
+                        const ramalCls = lc.ramal ? `ramal-${lc.ramal}` : "";
+                        return `<button class="chip ${ramalCls} ${state.lineFilter === ln ? "active" : ""}" style="background:${lc.bg};color:${lc.fg}" data-line="${ln}" type="button">${ln}</button>`;
+                      })
+                      .join("")}
+                  </div>
                 </div>`
               : ""
           }
         </div>
-        ${state.geoMessage ? `<div class="sub">${state.geoMessage}</div>` : ""}
-        ${
-          state.nearest.length > 0
-            ? `<div class="line-chips">
-                ${state.nearest
-                  .map(
-                    (n) =>
-                      `<button class="chip ${n.id === state.stationId ? "active" : ""}" data-near-id="${n.id}" type="button">${n.name} (${n.distanceM} m)</button>`
-                  )
-                  .join("")}
-              </div>`
-            : ""
-        }
-      </section>
 
-      <section class="station-header">
-        <div>
-          <h2 data-testid="station-title">${stop?.name ?? state.stationId}</h2>
-          <div class="sub">Código ${state.stationId} · Líneas: ${stop?.lines.join(", ") ?? "—"}</div>
-        </div>
-        <button id="btn-share" class="btn" type="button" aria-label="Copiar enlace compartible">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
-          <span>${state.copyMessage ?? "Copiar enlace"}</span>
-        </button>
-      </section>
-
-      ${
-        stop && stop.lines.length > 0
-          ? `<div class="chips-wrap">
-              <div class="line-chips" role="group" aria-label="Filtrar por línea">
-                <button class="chip ${!state.lineFilter ? "active" : ""}" data-line="" type="button">Todas</button>
-                ${stop.lines
-                  .map(
-                    (ln) =>
-                      `<button class="chip ${state.lineFilter === ln ? "active" : ""}" data-line="${ln}" type="button">${ln}</button>`
-                  )
+        <section class="sheet">
+          <div class="handle"></div>
+          <div class="station-header">
+            <div>
+              <h2 data-testid="station-title">${stop?.name ?? state.stationId}</h2>
+              <div class="sub tabular">${state.stationId}</div>
+              <div class="station-lines">
+                ${(stop?.lines ?? [])
+                  .map((ln) => {
+                    const lc = lineColors(ln);
+                    return `<span class="mini-badge" style="background:${lc.bg};color:${lc.fg}">${ln}</span>`;
+                  })
                   .join("")}
               </div>
-            </div>`
-          : ""
-      }
+            </div>
+            <div class="head-actions">
+              <button id="btn-fav" class="icon-btn ${isFav ? "fav-active" : ""}" type="button" aria-label="Guardar estación favorita">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="${isFav ? "currentColor" : "none"}" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+              </button>
+              <button id="btn-share" class="icon-btn" type="button" aria-label="${state.copyMessage ?? "Compartir enlace de estación"}">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+              </button>
+            </div>
+          </div>
+          ${state.copyMessage ? `<div class="sub" style="color:var(--accent);font-weight:700">${state.copyMessage}</div>` : ""}
 
-      <section class="departures" data-testid="departures-list" aria-label="Próximos trenes">
-        ${
-          state.departures.length === 0
-            ? `<div class="dep-card"><div>Sin salidas previstas en las próximas 2 horas para este filtro.</div></div>`
-            : state.departures
-                .map((dep) => {
-                  const badge = sourceBadge(dep);
-                  const delayInfo = formatDelayInfo(dep);
-                  const lc = lineColors(dep.line, dep.color);
-                  return `
-                  <button
-                    type="button"
-                    class="dep-card ${state.selectedTrainId === dep.tripId ? "selected" : ""}"
-                    style="--line-color:${lc.bg}"
-                    data-trip="${dep.tripId}"
-                    title="Línea ${dep.line} hacia ${dep.headsign}"
-                    aria-label="Línea ${dep.line} destino ${dep.headsign}, ${dep.canceled ? "cancelado" : `en ${dep.minutesAway} minutos`}, ${badge.text}"
-                  >
-                    <div class="dep-top">
-                      <div class="dep-left">
-                        <span class="line-badge" style="background:${lc.bg};color:${lc.fg}">${dep.line}</span>
-                        <div class="dep-hacia">hacia</div>
-                        <div class="dep-dest">${dep.headsign}</div>
-                      </div>
-                      <div class="dep-mid tabular">
-                        <div class="dep-min">${dep.canceled ? "—" : `${dep.minutesAway} min`}</div>
-                        <div class="dep-prog">prog. ${formatHm(dep.scheduledUnix)}</div>
-                      </div>
-                    </div>
-                    <div class="dep-bottom">
-                      <span class="tag ${badge.cls}">${badge.text}</span>
-                      <div class="dep-meta-right">
-                        ${delayInfo ? `<span class="${delayInfo.cls} tabular">${delayInfo.text}</span>` : ""}
-                        ${dep.platform ? `<span class="dep-via">Vía ${dep.platform}</span>` : ""}
-                      </div>
-                    </div>
-                  </button>`;
-                })
-                .join("")
-        }
-      </section>
+          <section class="departures" data-testid="departures-list" aria-label="Próximos trenes">
+            ${
+              state.loading
+                ? `<div class="skeleton-card"></div><div class="skeleton-card"></div><div class="skeleton-card"></div>`
+                : state.departures.length === 0
+                  ? `<div class="empty-state">
+                      <div>Sin salidas previstas en las próximas 2 horas para este filtro.</div>
+                      ${state.lineFilter ? `<button id="btn-clear-line" class="btn" type="button">Ver todas las líneas</button>` : ""}
+                    </div>`
+                  : state.departures
+                      .map((dep) => {
+                        const badge = sourceBadge(dep);
+                        const delayInfo = formatDelayInfo(dep);
+                        const lc = lineColors(dep.line, dep.color);
+                        return `
+                        <button
+                          type="button"
+                          class="dep-card ${state.selectedTrainId === dep.tripId ? "selected" : ""}"
+                          style="--line-color:${lc.bg}"
+                          data-trip="${dep.tripId}"
+                          title="Línea ${dep.line} hacia ${dep.headsign}"
+                          aria-label="Línea ${dep.line} destino ${dep.headsign}, ${dep.canceled ? "cancelado" : `en ${dep.minutesAway} minutos`}, ${badge.text}"
+                        >
+                          <div class="dep-top">
+                            <div class="dep-left">
+                              <span class="line-badge" style="background:${lc.bg};color:${lc.fg}">${dep.line}</span>
+                              <div class="dep-hacia">hacia</div>
+                              <div class="dep-dest">${dep.headsign}</div>
+                            </div>
+                            <div class="dep-mid tabular">
+                              <div class="dep-min">${dep.canceled ? "—" : `${dep.minutesAway} min`}</div>
+                              <div class="dep-prog">prog. ${formatHm(dep.scheduledUnix)}</div>
+                            </div>
+                          </div>
+                          <div class="dep-bottom">
+                            <span class="tag ${badge.cls}">${badge.text}</span>
+                            <div class="dep-meta-right">
+                              ${delayInfo ? `<span class="${delayInfo.cls} tabular">${delayInfo.text}</span>` : ""}
+                              ${dep.platform ? `<span class="dep-via">Vía ${dep.platform}</span>` : ""}
+                            </div>
+                          </div>
+                        </button>`;
+                      })
+                      .join("")
+            }
+          </section>
 
-      ${
-        state.debug && live
-          ? `<pre class="debug-panel" data-testid="debug-panel">${JSON.stringify(
-              {
-                status: live.status,
-                feedTimestamp: live.feedTimestamp,
-                ageSec: live.ageSec,
-                cacheHit: live.cacheHit,
-                meta: live.meta,
-              },
-              null,
-              2
-            )}</pre>`
-          : ""
-      }
+          ${
+            state.debug && live
+              ? `<pre class="debug-panel" data-testid="debug-panel">${JSON.stringify(
+                  {
+                    status: live.status,
+                    feedTimestamp: live.feedTimestamp,
+                    ageSec: live.ageSec,
+                    cacheHit: live.cacheHit,
+                    meta: live.meta,
+                  },
+                  null,
+                  2
+                )}</pre>`
+              : ""
+          }
+        </section>
+      </div>
+
+      <aside class="map-stage" aria-label="Mapa de la red">
+        ${renderSchematicMapSvg()}
+      </aside>
 
       <footer class="legal">
-        App independiente, sin relación con Renfe ni Adif · Datos ferroviarios: Renfe/Adif (CC BY 4.0) ·
-        Cartografía: © OpenStreetMap contributors (ODbL) · Privacidad: sin cuentas, sin seguimiento; ubicación solo local.
+        App independiente, sin relación con Renfe ni Adif · Datos abiertos Renfe (CC BY 4.0) ·
+        Cartografía © OpenStreetMap contributors (ODbL) · Privacidad: sin cuentas ni seguimiento.
       </footer>
-    </main>
+    </div>
   `;
 
   document.getElementById("btn-theme")?.addEventListener("click", () => {
     state.theme = state.theme === "dark" ? "light" : "dark";
     applyTheme(state.theme);
+    render();
+  });
+
+  document.getElementById("btn-fav")?.addEventListener("click", () => {
+    toggleFavorite(state.stationId);
+    render();
+  });
+
+  document.getElementById("btn-clear-line")?.addEventListener("click", () => {
+    state.lineFilter = null;
+    syncUrl();
+    recomputeDepartures();
     render();
   });
 
@@ -511,6 +786,8 @@ function render(): void {
   root.querySelectorAll<HTMLElement>("[data-trip]").forEach((card) => {
     card.addEventListener("click", () => {
       state.selectedTrainId = card.dataset.trip || null;
+      state.view = "ver-llegar";
+      state.vlTab = "mapa";
       syncUrl();
       render();
     });
@@ -520,7 +797,7 @@ function render(): void {
     syncUrl();
     try {
       await navigator.clipboard.writeText(window.location.href);
-      state.copyMessage = "Enlace copiado";
+      state.copyMessage = "Enlace copiado al portapapeles";
     } catch {
       state.copyMessage = "URL actualizada";
     }
