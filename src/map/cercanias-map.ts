@@ -3,6 +3,7 @@ import type { StyleSpecification } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { PMTiles, Protocol, type RangeResponse, type Source } from "pmtiles";
 import type { GtfsMadridIndex } from "../../shared/gtfs-core";
+import { getGeoClient } from "./geo-client";
 
 let protocolRegistered = false;
 
@@ -409,6 +410,23 @@ export class CercaniasMapController {
     });
 
     this.map.addControl(new maplibregl.AttributionControl({ compact: true }), "bottom-right");
+
+    if (typeof Worker !== "undefined") {
+      void getGeoClient()
+        .ping()
+        .then((res) => {
+          (window as unknown as Record<string, unknown>).__visorGeoWasm = {
+            ready: true,
+            initMs: Number(res.durationMs.toFixed(2)),
+          };
+        })
+        .catch((err) => {
+          (window as unknown as Record<string, unknown>).__visorGeoWasm = {
+            ready: false,
+            error: err instanceof Error ? err.message : String(err),
+          };
+        });
+    }
 
     this.map.on("click", "stations-circle", (e: maplibregl.MapLayerMouseEvent) => {
       const feat = e.features?.[0];

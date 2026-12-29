@@ -1,0 +1,15 @@
+{
+  "name": "track-geo",
+  "type": "module",
+  "version": "0.1.0",
+  "files": [
+    "track_geo_bg.wasm",
+    "track_geo.js",
+    "track_geo.d.ts"
+  ],
+  "main": "track_geo.js",
+  "types": "track_geo.d.ts",
+  "sideEffects": [
+    "./snippets/*"
+  ]
+}

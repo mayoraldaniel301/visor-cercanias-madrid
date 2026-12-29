@@ -127,4 +127,20 @@ test.describe("Etapa 1a E2E + Accesibilidad AA", () => {
     expect(box?.height).toBeGreaterThan(100);
     expect(errors).toEqual([]);
   });
+
+  test("9. Fase 2b: Web Worker con motor Rust/WASM (track-geo) inicializa sin errores", async ({ page }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    await page.route("**/api/live", (route) => route.fulfill({ json: MOCK_LIVE_OK }));
+    await page.goto("/");
+    await page.waitForFunction(
+      () => Boolean((window as unknown as { __visorGeoWasm?: { ready?: boolean } }).__visorGeoWasm?.ready),
+      { timeout: 10000 }
+    );
+    const status = await page.evaluate(
+      () => (window as unknown as { __visorGeoWasm?: { ready: boolean; initMs: number } }).__visorGeoWasm
+    );
+    expect(status?.ready).toBe(true);
+    expect(errors).toEqual([]);
+  });
 });
