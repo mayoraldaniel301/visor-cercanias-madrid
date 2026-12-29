@@ -86,7 +86,7 @@ test.describe("Etapa 1a E2E + Accesibilidad AA", () => {
     await context.setOffline(true);
     await page.evaluate(() => window.dispatchEvent(new Event("offline")));
 
-    await expect(page.getByTestId("feed-status")).toContainText("Horario, no en directo");
+    await expect(page.getByTestId("feed-status")).toContainText(/Horario\s*[·,]\s*no en directo/);
     await expect(page.getByTestId("feed-status")).toContainText("Sin conexión");
     await expect(page.getByTestId("departures-list")).toBeVisible();
   });
@@ -121,9 +121,7 @@ test.describe("Etapa 1a E2E + Accesibilidad AA", () => {
   });
 
   test("7. Ficha del tren conectada al mapa: paradas, detalle y cierre", async ({ page }) => {
-    await page.clock.install({ time: new Date("2026-12-29T09:00:00+01:00") });
-    await page.route("**/api/live", (route) => route.fulfill({ json: MOCK_LIVE_OK }));
-    await page.goto("/?estacion=18000");
+    await page.goto("/?sim=1");
     const firstCard = page.locator(".dep-card").first();
     await expect(firstCard).toBeVisible();
     const tripId = await firstCard.getAttribute("data-trip");
@@ -337,5 +335,44 @@ test.describe("Etapa 1a E2E + Accesibilidad AA", () => {
       await page.locator("#ob-finish").click();
       await expect(page.locator("#onboarding-host")).toBeHidden();
     }
+  });
+
+  test("16. Fix-1 H1: ?sim=1 se conserva al filtrar, abrir tren y recargar", async ({ page }) => {
+    await page.goto("/?sim=1");
+    await expect(page.getByTestId("feed-status")).toContainText("SIMULACIÓN");
+
+    // Filtrar por línea conserva sim=1
+    await page.locator('[data-line="C5"]').click();
+    await expect(page).toHaveURL(/sim=1/);
+
+    // Abrir tren conserva sim=1 y al recargar sigue siendo Simulación (nunca En directo)
+    await page.locator('[data-line=""]').click();
+    await page.locator(".dep-card").first().click();
+    await expect(page).toHaveURL(/sim=1/);
+    await page.reload();
+    await expect(page.getByTestId("feed-status")).toContainText("SIMULACIÓN");
+    const body = await page.locator("body").innerText();
+    expect(body).not.toMatch(/en directo/i);
+  });
+
+  test("17. Fix-1 H2: madrugada sin servicio muestra Primer tren a las HH:MM y sin barra de progreso falsa", async ({ page }) => {
+    await page.clock.install({ time: new Date("2026-12-29T02:00:00+01:00") });
+    await page.route("**/api/live", (route) =>
+      route.fulfill({
+        json: {
+          status: "degraded",
+          degradedReason: "Sin trenes de Madrid en el feed",
+          feedTimestamp: null,
+          fetchedAt: Math.floor(new Date("2026-12-29T02:00:00+01:00").getTime() / 1000),
+          ageSec: null,
+          trains: [],
+          alerts: [],
+          meta: { nationalVehicles: 0, madridVehicles: 0, rejectedOtherNucleos: 0, discrepancyCount: 0, discrepancies: [] },
+        },
+      })
+    );
+    await page.goto("/?estacion=18000");
+    await expect(page.getByTestId("feed-status")).toContainText("Primer tren a las");
+    await expect(page.getByTestId("feed-status")).not.toContainText("En directo");
   });
 });

@@ -205,6 +205,7 @@ function syncUrl(): void {
     linea: state.lineFilter,
     tren: state.selectedTrainId,
     debug: state.debug,
+    sim: Boolean(initialParams.sim),
   });
   const u = new URL(next);
   if (state.view === "ver-llegar" && state.selectedTrainId) {
@@ -384,7 +385,7 @@ function formatDelayInfo(dep: StationDeparture): { cls: string; text: string } |
 }
 
 function isSimMode(): boolean {
-  return state.liveFeed?.degradedReason === "sim";
+  return Boolean(initialParams.sim) || state.liveFeed?.degradedReason === "sim";
 }
 
 function sourceBadge(dep: StationDeparture): { cls: string; text: string } {
@@ -437,12 +438,26 @@ function renderStatusPill(): string {
       <span class="tabular">En directo · Último dato: ${lastTimeStr}</span>
     </div>`;
   }
+  if (!state.offline && state.departures.length === 0 && (live?.trains?.length ?? 0) === 0) {
+    const nextDep = getNextScheduledDeparture(
+      INDEX,
+      state.stationId,
+      Math.floor(Date.now() / 1000),
+      state.lineFilter ?? undefined
+    );
+    if (nextDep) {
+      return `<div class="status-pill" data-testid="feed-status" aria-live="polite">
+        <span class="status-icon degraded" aria-hidden="true">◷</span>
+        <span class="tabular">Primer tren a las ${formatHm(nextDep.scheduledUnix)} · Horario · no en directo</span>
+      </div>`;
+    }
+  }
   const reason = state.offline
     ? "Sin conexión a internet"
     : `${live?.degradedReason ?? "Feed no disponible"}`;
   return `<div class="status-pill" data-testid="feed-status" aria-live="polite">
     <span class="status-icon ${state.offline ? "offline" : "degraded"}" aria-hidden="true">◷</span>
-    <span>Horario, no en directo · ${reason}</span>
+    <span>Horario · no en directo · ${reason}</span>
   </div>`;
 }
 
@@ -534,13 +549,17 @@ function renderVerLlegar(): string {
           ${delayInfo ? `<span class="${delayInfo.cls} tabular">${delayInfo.text}</span>` : `<span class="sub">Horario teórico</span>`}
           ${platform ? `<span class="tabular" style="font-weight:700">Vía ${platform}</span>` : `<span class="sub">Sin dato de vía</span>`}
         </div>
-        <div class="vl-progress">
-          <div class="vl-progress-labels">
-            <span>Desde ${originName}</span>
-            <span>A ${stop?.name ?? state.stationId}</span>
-          </div>
-          <div class="vl-track"><div class="vl-track-fill" style="width:${progressPct}%"></div></div>
-        </div>
+        ${
+          liveTrain || isSimMode()
+            ? `<div class="vl-progress">
+                <div class="vl-progress-labels">
+                  <span>Desde ${originName}</span>
+                  <span>A ${stop?.name ?? state.stationId}</span>
+                </div>
+                <div class="vl-track"><div class="vl-track-fill" style="width:${progressPct}%"></div></div>
+              </div>`
+            : ""
+        }
       </div>
       <div class="vl-stops-heading">Paradas del viaje (${pattern.stops.length})</div>
       <div class="vl-list-panel">
@@ -761,7 +780,8 @@ function render(): void {
     shell.style.display = "";
     leftCol.innerHTML = renderVerLlegar();
 
-    if (INDEX.trips[state.selectedTrainId]) {
+    const liveForSelected = state.liveFeed?.trains.some((t) => t.tripId === state.selectedTrainId);
+    if (INDEX.trips[state.selectedTrainId] && (liveForSelected || isSimMode())) {
       mapController?.focusTrain(state.selectedTrainId);
     } else {
       mapController?.focusTrain(null);

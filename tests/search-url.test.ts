@@ -28,9 +28,10 @@ describe("Enlaces compartibles", () => {
       linea: "C4b",
       tren: "1061L20516C4b",
       debug: true,
+      sim: false,
     });
 
-    const url = buildShareableUrl("https://visor.example", "/", parsed);
-    expect(url).toBe("https://visor.example/?estacion=18000&linea=C4b&tren=1061L20516C4b&debug=1");
+    const url = buildShareableUrl("https://visor.example", "/", { ...parsed, sim: true });
+    expect(url).toBe("https://visor.example/?estacion=18000&linea=C4b&tren=1061L20516C4b&debug=1&sim=1");
   });
 });

@@ -3,6 +3,7 @@ export interface ShareableParams {
   linea: string | null;
   tren: string | null;
   debug: boolean;
+  sim?: boolean;
 }
 
 export function parseUrlParams(search: string): ShareableParams {
@@ -12,6 +13,7 @@ export function parseUrlParams(search: string): ShareableParams {
     linea: sp.get("linea")?.trim() || null,
     tren: sp.get("tren")?.trim() || null,
     debug: sp.get("debug") === "1",
+    sim: sp.get("sim") === "1",
   };
 }
 
@@ -21,6 +23,7 @@ export function buildShareableUrl(origin: string, pathname: string, params: Part
   if (params.linea) sp.set("linea", params.linea);
   if (params.tren) sp.set("tren", params.tren);
   if (params.debug) sp.set("debug", "1");
+  if (params.sim) sp.set("sim", "1");
   const qs = sp.toString();
   return `${origin}${pathname}${qs ? `?${qs}` : ""}`;
 }
