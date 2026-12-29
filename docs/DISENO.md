@@ -78,6 +78,6 @@ Colores propios inspirados en la convención cromática de Cercanías Madrid (`r
 ---
 
 ## 4. Especificación del tren 3D y mapa (Etapas 2–3)
-- Modelo genérico propio (`<= 5.000` triángulos/tren, instancing, LOD a sprite/cápsula en zoom bajo, alternativa 2D si no alcanza FPS), sin serie inventada ni logotipos de Renfe. Como silueta provisional previa al 3D/sprites se usa una vista cenital reconocible de tren (cabina y ventanillas) orientada por la tangente de la vía; el punto de «posición estimada» representa la coordenada calculada sobre la polilínea entre reportes reales.
+- Modelo genérico propio (`<= 5.000` triángulos/tren, instancing, LOD a sprite/cápsula en zoom bajo, alternativa 2D si no alcanza FPS), sin serie inventada ni logotipos de Renfe. En la Fase 2c actual el marcador circular con flecha direccional (`train-arrow`) es **provisional**; el aspecto definitivo del tren (silueta/sprite y modelo 3D) llega en la fase de sprites.
 - Cada coche sigue la polilínea con su posición y tangente a escala real; túneles con banda discontinua, bocas y tren atenuado.
 - Medición de FPS en 3 dispositivos (`60 s`, con y sin 3D; SwiftShader no cuenta como GPU).
