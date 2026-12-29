@@ -362,10 +362,15 @@ async function refreshLiveFeed(force = false): Promise<void> {
   recomputeDepartures();
   render();
   if (state.liveFeed) {
+    const isStale =
+      !isSimMode() &&
+      ((state.liveFeed.ageSec !== null && state.liveFeed.ageSec > 120) ||
+        Boolean(state.liveFeed.degradedReason?.toLowerCase().includes("desactualizado")));
     void mapController?.setTrains(
       state.liveFeed.trains,
       state.liveFeed.feedTimestamp ?? Math.floor(Date.now() / 1000),
-      isSimMode()
+      isSimMode(),
+      isStale
     );
   }
 }
@@ -413,8 +418,19 @@ function renderStatusPill(): string {
       <span class="tabular">SIMULACIÓN · Datos de prueba (hora de servicio)</span>
     </div>`;
   }
-  const isLive = live?.status === "live" && !state.offline;
   const lastTimeStr = live?.feedTimestamp ? formatClock(live.feedTimestamp) : "—";
+  const isStale =
+    !state.offline &&
+    live !== null &&
+    ((live.ageSec !== null && live.ageSec > 120) ||
+      Boolean(live.degradedReason?.toLowerCase().includes("desactualizado")));
+  if (isStale) {
+    return `<div class="status-pill" data-testid="feed-status" aria-live="polite">
+      <span class="status-icon degraded" aria-hidden="true">◷</span>
+      <span class="tabular">Dato desactualizado · Último dato: ${lastTimeStr}</span>
+    </div>`;
+  }
+  const isLive = live?.status === "live" && !state.offline && (live.trains?.length ?? 0) > 0;
   if (isLive) {
     return `<div class="status-pill" data-testid="feed-status" aria-live="polite">
       <span class="status-icon live" aria-hidden="true">●</span>

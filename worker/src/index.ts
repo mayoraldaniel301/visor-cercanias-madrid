@@ -54,7 +54,7 @@ async function getLiveFeedCached(ctx: ExecutionContext, originUrl: string): Prom
     fetchJsonSafe(AL_URL),
   ]);
 
-  const payload = buildMadridLiveFeed(GTFS_INDEX, vp, tu, al, nowUnix, 90);
+  const payload = buildMadridLiveFeed(GTFS_INDEX, vp, tu, al, nowUnix, 120);
   const cacheRes = new Response(JSON.stringify(payload), {
     headers: {
       "Content-Type": "application/json; charset=utf-8",

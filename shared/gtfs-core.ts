@@ -261,7 +261,7 @@ export function buildMadridLiveFeed(
   tuFeed: RawGtfsRtFeed | null,
   alertsFeed: RawGtfsRtFeed | null,
   nowUnixSec: number,
-  staleThresholdSec = 90
+  staleThresholdSec = 120
 ): LiveFeedResponse {
   if (!vpFeed || !Array.isArray(vpFeed.entity)) {
     return {
@@ -442,9 +442,16 @@ export function buildMadridLiveFeed(
     }
   }
 
+  const noMadridTrains = trains.length === 0;
+  const degraded = isStale || noMadridTrains;
+
   return {
-    status: isStale ? "degraded" : "live",
-    degradedReason: isStale ? `Feed desactualizado (${ageSec ?? "?"} s)` : undefined,
+    status: degraded ? "degraded" : "live",
+    degradedReason: isStale
+      ? `Dato desactualizado (${ageSec ?? "?"} s)`
+      : noMadridTrains
+        ? "Sin trenes de Madrid en el feed"
+        : undefined,
     feedTimestamp: feedTs,
     fetchedAt: nowUnixSec,
     ageSec,

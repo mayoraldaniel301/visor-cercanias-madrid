@@ -501,8 +501,9 @@ export class CercaniasMapController {
   private rafId: number | null = null;
   private lastFrameMs = 0;
   private activePopup: maplibregl.Popup | null = null;
-  private pendingTrains: { trains: MadridTrain[]; nowUnix: number; simMode: boolean } | null = null;
+  private pendingTrains: { trains: MadridTrain[]; nowUnix: number; simMode: boolean; stale: boolean } | null = null;
   private currentSimMode = false;
+  private currentStale = false;
 
   constructor(
     container: HTMLElement,
@@ -631,7 +632,7 @@ export class CercaniasMapController {
       if (this.pendingTrains) {
         const pending = this.pendingTrains;
         this.pendingTrains = null;
-        void this.setTrains(pending.trains, pending.nowUnix, pending.simMode);
+        void this.setTrains(pending.trains, pending.nowUnix, pending.simMode, pending.stale);
       }
     });
 
@@ -671,11 +672,12 @@ export class CercaniasMapController {
     return this.trackIndexPromise;
   }
 
-  async setTrains(trains: MadridTrain[], nowUnix: number, simMode = false): Promise<void> {
+  async setTrains(trains: MadridTrain[], nowUnix: number, simMode = false, stale = false): Promise<void> {
     if (!this.map) return;
     this.currentSimMode = simMode;
+    this.currentStale = stale;
     if (!this.map.isStyleLoaded()) {
-      this.pendingTrains = { trains, nowUnix, simMode };
+      this.pendingTrains = { trains, nowUnix, simMode, stale };
     }
     try {
       const trackIndex = await this.getTrackIndex();
@@ -776,9 +778,9 @@ export class CercaniasMapController {
         let dirty = false;
         const alpha = 1 - Math.exp(-dt * 5.5);
         for (const t of this.animTrains.values()) {
-          // Avance suave estimado entre actualizaciones (máx. 20 s)
+          // Avance suave estimado entre actualizaciones (desactivado si dato desactualizado > 2 min)
           const ageSec = (nowMs - t.lastUpdateMs) / 1000;
-          if (t.meta.speedMps > 0 && ageSec > 0.8 && ageSec < 20) {
+          if (!this.currentStale && t.meta.speedMps > 0 && ageSec > 0.8 && ageSec < 20) {
             const stepM = t.meta.speedMps * dt * 0.35;
             const rad = (t.targetBearing * Math.PI) / 180;
             const dLat = (stepM * Math.cos(rad)) / 6_371_000 * (180 / Math.PI);

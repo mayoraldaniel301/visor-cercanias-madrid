@@ -7,7 +7,28 @@ const MOCK_LIVE_OK = {
   fetchedAt: Math.floor(Date.now() / 1000),
   ageSec: 10,
   cacheHit: true,
-  trains: [],
+  trains: [
+    {
+      tripId: "1061L19502C5",
+      vehicleId: "MOCK-C5-1",
+      line: "C5",
+      routeId: "10T0005C5",
+      color: "#15803D",
+      headsign: "Humanes",
+      directionId: 0,
+      platform: "1",
+      currentStatus: "STOPPED_AT",
+      stopId: "18000",
+      position: { lat: 40.4065, lon: -3.6887 },
+      vehicleTimestamp: Math.floor(Date.now() / 1000) - 10,
+      scheduleRelationship: "SCHEDULED",
+      nextStopId: "18000",
+      nextArrivalUnix: Math.floor(Date.now() / 1000) + 120,
+      nextStopSkipped: false,
+      delaySec: 0,
+      delayDiscrepancy: false,
+    },
+  ],
   alerts: [],
   meta: {
     nationalVehicles: 10,
@@ -70,21 +91,20 @@ test.describe("Etapa 1a E2E + Accesibilidad AA", () => {
     await expect(page.getByTestId("departures-list")).toBeVisible();
   });
 
-  test("5. Feed desactualizado (> 90 s) degrada a horario teórico", async ({ page }) => {
+  test("5. Feed desactualizado (> 2 min) muestra Dato desactualizado", async ({ page }) => {
     await page.route("**/api/live", (route) =>
       route.fulfill({
         json: {
           ...MOCK_LIVE_OK,
           status: "degraded",
-          degradedReason: "Feed desactualizado (150 s)",
+          degradedReason: "Dato desactualizado (150 s)",
           ageSec: 150,
         },
       })
     );
 
     await page.goto("/");
-    await expect(page.getByTestId("feed-status")).toContainText("Horario, no en directo");
-    await expect(page.getByTestId("feed-status")).toContainText("150 s");
+    await expect(page.getByTestId("feed-status")).toContainText("Dato desactualizado");
   });
 
   test("6. Contraste WCAG 2 AA automático (axe-core) en modo oscuro y claro", async ({ page }) => {

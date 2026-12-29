@@ -50,7 +50,7 @@ export class HistoryRecorderDO extends DurableObject {
       fetchJsonSafe("https://gtfsrt.renfe.com/alerts.json"),
     ]);
 
-    const live = buildMadridLiveFeed(GTFS_INDEX, vp, tu, al, nowUnix, 90);
+    const live = buildMadridLiveFeed(GTFS_INDEX, vp, tu, al, nowUnix, 120);
     const snap = buildHistorySnapshot(live);
     const gz = await encodeSnapshotGzip(snap);
 
