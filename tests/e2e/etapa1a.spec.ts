@@ -452,4 +452,26 @@ test.describe("Etapa 1a E2E + Accesibilidad AA", () => {
     );
     expect(countAfter).toBeGreaterThan(0);
   });
+
+  test("22. Paso 5: sprites propios orientados por tangente, estela corta y agrupación", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/?sim=1&estacion=18000");
+    await page.waitForFunction(
+      () => {
+        const s = (window as unknown as { __visorProjectedTrains?: { count?: number; spritesLoaded?: boolean } })
+          .__visorProjectedTrains;
+        return Boolean(s?.spritesLoaded) && (s?.count ?? 0) > 0;
+      },
+      { timeout: 15000 }
+    );
+    // Dejar avanzar la animación ~3 s para generar puntos de estela
+    await page.waitForTimeout(3000);
+    const stats = await page.evaluate(
+      () => (window as unknown as { __visorProjectedTrains?: { count?: number; trailCount?: number; spritesLoaded?: boolean } })
+        .__visorProjectedTrains
+    );
+    expect(stats?.spritesLoaded).toBe(true);
+    expect(stats?.count ?? 0).toBeGreaterThan(0);
+    expect(stats?.trailCount ?? 0).toBeGreaterThan(0);
+  });
 });

@@ -91,24 +91,32 @@ function ensurePmtilesProtocol(pmtilesUrl: string): void {
   protocolRegistered = true;
 }
 
+const LINE_COLORS: Record<string, string> = {
+  C1: "#DC2626",
+  C2: "#1D4ED8",
+  C2c: "#1E40AF",
+  C3: "#7E22CE",
+  C4: "#FACC15",
+  C4a: "#F97316",
+  C4b: "#BE185D",
+  C5: "#15803D",
+  C7: "#0F766E",
+  C8a: "#334155",
+  C8b: "#475569",
+  C9: "#B45309",
+  C10: "#4D7C0F",
+};
+
 const LINE_COLOR_MATCH: unknown[] = [
   "match",
   ["get", "shortName"],
-  "C1", "#DC2626",
-  "C2", "#1D4ED8",
-  "C2c", "#1E40AF",
-  "C3", "#7E22CE",
-  "C4", "#FACC15",
-  "C4a", "#F97316",
-  "C4b", "#BE185D",
-  "C5", "#15803D",
-  "C7", "#0F766E",
-  "C8a", "#334155",
-  "C8b", "#475569",
-  "C9", "#B45309",
-  "C10", "#4D7C0F",
+  ...Object.entries(LINE_COLORS).flat(),
   "#0D9488",
 ];
+
+function getTrainSpriteKey(line: string): string {
+  return LINE_COLORS[line] ? line : "default";
+}
 
 function buildStationsGeoJson(index: GtfsMadridIndex): GeoJSON.FeatureCollection {
   return {
@@ -173,6 +181,17 @@ function buildMapStyle(
       trains: {
         type: "geojson",
         data: { type: "FeatureCollection", features: [] },
+      },
+      "trains-trails": {
+        type: "geojson",
+        data: { type: "FeatureCollection", features: [] },
+      },
+      "trains-clusters": {
+        type: "geojson",
+        data: { type: "FeatureCollection", features: [] },
+        cluster: true,
+        clusterMaxZoom: 10,
+        clusterRadius: 36,
       },
     },
     layers: [
@@ -385,9 +404,10 @@ function buildMapStyle(
         id: "trains-selected",
         type: "circle",
         source: "trains",
+        minzoom: 10.2,
         filter: ["==", ["get", "tripId"], selectedTrainId ?? ""],
         paint: {
-          "circle-radius": ["interpolate", ["linear"], ["zoom"], 9, 13, 14, 19],
+          "circle-radius": ["interpolate", ["linear"], ["zoom"], 10.2, 16, 15, 24],
           "circle-color": "transparent",
           "circle-stroke-color": accent,
           "circle-stroke-width": 3.5,
@@ -395,11 +415,33 @@ function buildMapStyle(
         },
       },
       {
+        id: "trains-trail",
+        type: "line",
+        source: "trains-trails",
+        minzoom: 10.2,
+        layout: {
+          "line-cap": "round",
+          "line-join": "round",
+        },
+        paint: {
+          "line-color": ["get", "color"],
+          "line-width": ["interpolate", ["linear"], ["zoom"], 10.2, 2.5, 15, 5.5],
+          "line-opacity": [
+            "*",
+            ["case", ["get", "inTunnel"], 0.16, 0.48],
+            lineFilter
+              ? ["case", ["==", ["get", "line"], lineFilter], 1, 0.18]
+              : 1,
+          ],
+        },
+      },
+      {
         id: "trains-halo",
         type: "circle",
         source: "trains",
+        minzoom: 10.2,
         paint: {
-          "circle-radius": ["interpolate", ["linear"], ["zoom"], 9, 8.5, 14, 14],
+          "circle-radius": ["interpolate", ["linear"], ["zoom"], 10.2, 10, 15, 17],
           "circle-color": ["get", "color"],
           "circle-opacity": [
             "*",
@@ -411,37 +453,13 @@ function buildMapStyle(
         },
       },
       {
-        id: "trains-marker",
-        type: "circle",
-        source: "trains",
-        paint: {
-          "circle-radius": ["interpolate", ["linear"], ["zoom"], 9, 5.8, 14, 9],
-          "circle-color": ["get", "color"],
-          "circle-stroke-color": "#ffffff",
-          "circle-stroke-width": 2,
-          "circle-opacity": [
-            "*",
-            ["case", ["get", "inTunnel"], 0.42, 1],
-            lineFilter
-              ? ["case", ["==", ["get", "line"], lineFilter], 1, 0.25]
-              : 1,
-          ],
-          "circle-stroke-opacity": [
-            "*",
-            ["case", ["get", "inTunnel"], 0.5, 1],
-            lineFilter
-              ? ["case", ["==", ["get", "line"], lineFilter], 1, 0.25]
-              : 1,
-          ],
-        },
-      },
-      {
-        id: "trains-direction",
+        id: "trains-sprite",
         type: "symbol",
         source: "trains",
+        minzoom: 10.2,
         layout: {
-          "icon-image": "train-arrow",
-          "icon-size": ["interpolate", ["linear"], ["zoom"], 9, 0.55, 14, 0.85],
+          "icon-image": ["concat", "train-sprite-", ["get", "spriteKey"]],
+          "icon-size": ["interpolate", ["linear"], ["zoom"], 10.2, 0.54, 15, 0.92],
           "icon-rotate": ["get", "bearingDeg"],
           "icon-rotation-alignment": "map",
           "icon-allow-overlap": true,
@@ -450,15 +468,65 @@ function buildMapStyle(
         paint: {
           "icon-opacity": [
             "*",
-            ["case", ["get", "inTunnel"], 0.6, 1],
+            ["case", ["get", "inTunnel"], 0.45, 1],
             lineFilter
               ? ["case", ["==", ["get", "line"], lineFilter], 1, 0.25]
               : 1,
           ],
         },
       },
+      {
+        id: "trains-cluster-circle",
+        type: "circle",
+        source: "trains-clusters",
+        maxzoom: 10.2,
+        filter: ["has", "point_count"],
+        paint: {
+          "circle-color": accent,
+          "circle-radius": ["step", ["get", "point_count"], 14, 8, 17, 20, 21],
+          "circle-stroke-width": 2.5,
+          "circle-stroke-color": "#ffffff",
+          "circle-opacity": 0.94,
+        },
+      },
+      {
+        id: "trains-cluster-count",
+        type: "symbol",
+        source: "trains-clusters",
+        maxzoom: 10.2,
+        filter: ["has", "point_count"],
+        layout: {
+          "text-field": ["get", "point_count_abbreviated"],
+          "text-font": ["Noto Sans Bold"],
+          "text-size": 11.5,
+          "text-allow-overlap": true,
+        },
+        paint: {
+          "text-color": "#ffffff",
+        },
+      },
+      {
+        id: "trains-unclustered-dot",
+        type: "circle",
+        source: "trains-clusters",
+        maxzoom: 10.2,
+        filter: ["!", ["has", "point_count"]],
+        paint: {
+          "circle-color": ["get", "color"],
+          "circle-radius": 6,
+          "circle-stroke-width": 2,
+          "circle-stroke-color": "#ffffff",
+          "circle-opacity": ["case", ["get", "inTunnel"], 0.45, 1],
+        },
+      },
     ],
   };
+}
+
+interface TrailPoint {
+  lon: number;
+  lat: number;
+  tMs: number;
 }
 
 interface AnimatedTrain {
@@ -471,6 +539,7 @@ interface AnimatedTrain {
   targetBearing: number;
   targetCumDistM: number;
   lastUpdateMs: number;
+  trail: TrailPoint[];
   meta: ProjectedTrain;
 }
 
@@ -573,7 +642,7 @@ export class CercaniasMapController {
       if (this.map) this.map.getCanvas().style.cursor = "";
     });
 
-    this.map.on("click", "trains-marker", (e: maplibregl.MapLayerMouseEvent) => {
+    const openTrainPopup = (e: maplibregl.MapLayerMouseEvent) => {
       const feat = e.features?.[0];
       const props = feat?.properties;
       if (!props || !this.map) return;
@@ -626,17 +695,36 @@ export class CercaniasMapController {
         this.activePopup?.remove();
         this.onSelectTrain?.(tripId);
       });
+    };
+
+    this.map.on("click", "trains-sprite", openTrainPopup);
+    this.map.on("click", "trains-unclustered-dot", openTrainPopup);
+    this.map.on("click", "trains-cluster-circle", (e: maplibregl.MapLayerMouseEvent) => {
+      const feat = e.features?.[0];
+      const clusterId = feat?.properties?.cluster_id;
+      const src = this.map?.getSource("trains-clusters") as maplibregl.GeoJSONSource | undefined;
+      if (!src || !feat || typeof clusterId !== "number" || feat.geometry.type !== "Point") return;
+      const centerCoords = feat.geometry.coordinates as [number, number];
+      void src.getClusterExpansionZoom(clusterId).then((zoom) => {
+        this.map?.easeTo({
+          center: centerCoords,
+          zoom: Math.max(zoom, 10.6),
+          duration: 380,
+        });
+      });
     });
 
-    this.map.on("mouseenter", "trains-marker", () => {
-      if (this.map) this.map.getCanvas().style.cursor = "pointer";
-    });
-    this.map.on("mouseleave", "trains-marker", () => {
-      if (this.map) this.map.getCanvas().style.cursor = "";
-    });
+    for (const layerId of ["trains-sprite", "trains-unclustered-dot", "trains-cluster-circle"]) {
+      this.map.on("mouseenter", layerId, () => {
+        if (this.map) this.map.getCanvas().style.cursor = "pointer";
+      });
+      this.map.on("mouseleave", layerId, () => {
+        if (this.map) this.map.getCanvas().style.cursor = "";
+      });
+    }
 
     this.map.on("style.load", () => {
-      this.ensureTrainArrowIcon();
+      this.ensureTrainSprites();
       this.flushTrainsGeoJson();
       if (this.pendingTrains) {
         const pending = this.pendingTrains;
@@ -652,24 +740,75 @@ export class CercaniasMapController {
     this.startAnimationLoop();
   }
 
-  private ensureTrainArrowIcon(): void {
-    if (!this.map || this.map.hasImage("train-arrow")) return;
-    const size = 24;
+  private drawTrainSprite(color: string): ImageData | null {
+    const w = 44;
+    const h = 76;
     const canvas = document.createElement("canvas");
-    canvas.width = size;
-    canvas.height = size;
+    canvas.width = w;
+    canvas.height = h;
     const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-    ctx.fillStyle = "#ffffff";
+    if (!ctx) return null;
+
+    // Sombra suave
+    ctx.fillStyle = "rgba(15, 23, 42, 0.25)";
     ctx.beginPath();
-    ctx.moveTo(size / 2, 3);
-    ctx.lineTo(size - 4, size - 4);
-    ctx.lineTo(size / 2, size - 8);
-    ctx.lineTo(4, size - 4);
+    ctx.roundRect(9, 7, 26, 64, 11);
+    ctx.fill();
+
+    // Cuerpo del convoy (blanco/claro propio, sin logotipos)
+    ctx.fillStyle = "#f8fafc";
+    ctx.strokeStyle = "#0f172a";
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.roundRect(8, 5, 28, 64, 12);
+    ctx.fill();
+    ctx.stroke();
+
+    // Banda superior del color de la línea
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.roundRect(17, 8, 10, 56, 4);
+    ctx.fill();
+
+    // Cabina frontal oscura (apunta al norte = bearing 0°)
+    ctx.fillStyle = "#0f172a";
+    ctx.beginPath();
+    ctx.moveTo(12, 16);
+    ctx.quadraticCurveTo(22, 8, 32, 16);
+    ctx.lineTo(29, 25);
+    ctx.lineTo(15, 25);
     ctx.closePath();
     ctx.fill();
-    const imgData = ctx.getImageData(0, 0, size, size);
-    this.map.addImage("train-arrow", imgData, { pixelRatio: 2 });
+
+    // Faros frontales sutiles
+    ctx.fillStyle = "#fef08a";
+    ctx.beginPath();
+    ctx.arc(14, 10, 2, 0, Math.PI * 2);
+    ctx.arc(30, 10, 2, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Ventanillas laterales
+    ctx.fillStyle = "#334155";
+    for (const y of [29, 38, 47, 56]) {
+      ctx.fillRect(10.5, y, 3.2, 5.5);
+      ctx.fillRect(30.3, y, 3.2, 5.5);
+    }
+
+    return ctx.getImageData(0, 0, w, h);
+  }
+
+  private ensureTrainSprites(): void {
+    if (!this.map) return;
+    const entries: Array<[string, string]> = [
+      ...Object.entries(LINE_COLORS),
+      ["default", "#0D9488"],
+    ];
+    for (const [key, color] of entries) {
+      const id = `train-sprite-${key}`;
+      if (this.map.hasImage(id)) continue;
+      const img = this.drawTrainSprite(color);
+      if (img) this.map.addImage(id, img, { pixelRatio: 2 });
+    }
   }
 
   private getTrackIndex(): Promise<TrackLineIndex> {
@@ -708,11 +847,22 @@ export class CercaniasMapController {
         const existing = this.animTrains.get(p.tripId);
         if (existing) {
           if (p.jumpExceeds160Kmh || existing.meta.polyLineName !== p.polyLineName) {
-            // Salto > 160 km/h o cambio de línea: no animar como movimiento real
+            // Salto > 160 km/h o cambio de línea: no animar como movimiento real y limpiar estela
             existing.curLat = p.lat;
             existing.curLon = p.lon;
             existing.curBearing = p.bearingDeg;
             existing.curCumDistM = p.cumDistM;
+            existing.trail = [{ lon: p.lon, lat: p.lat, tMs: nowMs }];
+          } else {
+            const lastPt = existing.trail[existing.trail.length - 1];
+            const distApproxM = lastPt
+              ? Math.hypot((p.lat - lastPt.lat) * 111_320, (p.lon - lastPt.lon) * 85_000)
+              : 999;
+            if (distApproxM > 8 || !lastPt || nowMs - lastPt.tMs > 4000) {
+              existing.trail.push({ lon: p.lon, lat: p.lat, tMs: nowMs });
+            }
+            const cutoff = nowMs - 45_000;
+            existing.trail = existing.trail.filter((pt) => pt.tMs >= cutoff).slice(-24);
           }
           existing.targetLat = p.lat;
           existing.targetLon = p.lon;
@@ -731,6 +881,7 @@ export class CercaniasMapController {
             targetBearing: p.bearingDeg,
             targetCumDistM: p.cumDistM,
             lastUpdateMs: nowMs,
+            trail: [{ lon: p.lon, lat: p.lat, tMs: nowMs }],
             meta: p,
           });
         }
@@ -758,8 +909,17 @@ export class CercaniasMapController {
   private flushTrainsGeoJson(): void {
     if (!this.map || !this.map.isStyleLoaded()) return;
     const src = this.map.getSource("trains") as maplibregl.GeoJSONSource | undefined;
+    const trailsSrc = this.map.getSource("trains-trails") as maplibregl.GeoJSONSource | undefined;
+    const clustersSrc = this.map.getSource("trains-clusters") as maplibregl.GeoJSONSource | undefined;
     if (!src) return;
+    const reducedMotion =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    const nowMs = performance.now();
+    const cutoff = nowMs - 45_000;
     const features: GeoJSON.Feature<GeoJSON.Point>[] = [];
+    const trailFeatures: GeoJSON.Feature<GeoJSON.LineString>[] = [];
+
     for (const t of this.animTrains.values()) {
       features.push({
         type: "Feature",
@@ -770,6 +930,7 @@ export class CercaniasMapController {
         properties: {
           tripId: t.meta.tripId,
           line: t.meta.line,
+          spriteKey: getTrainSpriteKey(t.meta.line),
           color: t.meta.color,
           headsign: t.meta.headsign,
           platform: t.meta.platform,
@@ -782,8 +943,43 @@ export class CercaniasMapController {
           bearingDeg: t.curBearing,
         },
       });
+
+      if (!reducedMotion && !t.meta.jumpExceeds160Kmh) {
+        const recent = t.trail.filter((pt) => pt.tMs >= cutoff);
+        const coords = recent.map((pt) => [pt.lon, pt.lat] as [number, number]);
+        const last = coords[coords.length - 1];
+        if (!last || Math.abs(last[0] - t.curLon) > 1e-6 || Math.abs(last[1] - t.curLat) > 1e-6) {
+          coords.push([t.curLon, t.curLat]);
+        }
+        if (coords.length >= 2) {
+          trailFeatures.push({
+            type: "Feature",
+            geometry: {
+              type: "LineString",
+              coordinates: coords,
+            },
+            properties: {
+              tripId: t.meta.tripId,
+              line: t.meta.line,
+              color: t.meta.color,
+              inTunnel: t.meta.inTunnel,
+            },
+          });
+        }
+      }
     }
-    src.setData({ type: "FeatureCollection", features });
+
+    const fc: GeoJSON.FeatureCollection<GeoJSON.Point> = { type: "FeatureCollection", features };
+    src.setData(fc);
+    trailsSrc?.setData({ type: "FeatureCollection", features: trailFeatures });
+    clustersSrc?.setData(fc);
+
+    const prevStats = (window as unknown as Record<string, Record<string, unknown>>).__visorProjectedTrains ?? {};
+    (window as unknown as Record<string, unknown>).__visorProjectedTrains = {
+      ...prevStats,
+      trailCount: trailFeatures.length,
+      spritesLoaded: this.map.hasImage("train-sprite-C1"),
+    };
   }
 
   private startAnimationLoop(): void {
@@ -817,6 +1013,11 @@ export class CercaniasMapController {
               t.curLat = pt.lat;
               t.curLon = pt.lon;
               t.curBearing = lerpAngleDeg(t.curBearing, pt.bearingDeg, alpha);
+              const lastTrail = t.trail[t.trail.length - 1];
+              if (!lastTrail || nowMs - lastTrail.tMs >= 2500) {
+                t.trail.push({ lon: pt.lon, lat: pt.lat, tMs: nowMs });
+                if (t.trail.length > 24) t.trail.shift();
+              }
               dirty = true;
               continue;
             }

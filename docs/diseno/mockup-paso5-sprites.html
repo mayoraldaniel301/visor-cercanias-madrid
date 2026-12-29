@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Mockup Paso 5 · Sprites de tren, estela y agrupación</title>
+    <style>
+      :root {
+        --bg: #f4f7f8;
+        --card: #ffffff;
+        --ink: #0f172a;
+        --muted: #475569;
+        --border: #dbe4ea;
+      }
+      body {
+        margin: 0;
+        padding: 24px;
+        font-family: system-ui, -apple-system, sans-serif;
+        background: var(--bg);
+        color: var(--ink);
+      }
+      h1 { font-size: 1.25rem; margin: 0 0 6px; }
+      p { color: var(--muted); margin: 0 0 18px; font-size: 0.92rem; }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+        gap: 16px;
+      }
+      .card {
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        padding: 16px;
+      }
+      .card h2 { font-size: 0.95rem; margin: 0 0 10px; }
+      .stage {
+        height: 150px;
+        border-radius: 12px;
+        background: #e9eff2;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        position: relative;
+        overflow: hidden;
+      }
+      .stage.dark { background: #0f172a; color: #f8fafc; }
+      .track {
+        position: absolute;
+        width: 140%;
+        height: 6px;
+        background: #dc2626;
+        transform: rotate(-22deg);
+      }
+      .track.tunnel {
+        background: repeating-linear-gradient(
+          90deg,
+          #ea580c 0 10px,
+          transparent 10px 16px
+        );
+      }
+      .trail {
+        position: absolute;
+        width: 90px;
+        height: 8px;
+        border-radius: 99px;
+        background: linear-gradient(90deg, rgba(220, 38, 38, 0), rgba(220, 38, 38, 0.55));
+        transform: translate(-34px, 14px) rotate(-22deg);
+      }
+      .halo {
+        position: absolute;
+        width: 48px;
+        height: 48px;
+        border-radius: 999px;
+        background: rgba(220, 38, 38, 0.25);
+      }
+      .sprite {
+        position: relative;
+        z-index: 2;
+        transform: rotate(68deg);
+      }
+      .sprite.tunnel { opacity: 0.45; }
+      .cluster-badge {
+        width: 34px;
+        height: 34px;
+        border-radius: 999px;
+        background: #0d9488;
+        color: #fff;
+        border: 2.5px solid #fff;
+        font-weight: 700;
+        display: grid;
+        place-items: center;
+        box-shadow: 0 4px 10px rgba(15, 23, 42, 0.25);
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Mockup Paso 5 · Sprites de tren propios</h1>
+    <p>Diseño propio (sin logotipos de Renfe): silueta cenital orientada por la tangente de la vía, color de línea, halo, estela corta (30–60 s), atenuación en túnel y agrupación a zoom bajo.</p>
+    <div class="grid">
+      <div class="card">
+        <h2>1. En superficie + estela (45 s) + halo</h2>
+        <div class="stage">
+          <div class="track"></div>
+          <div class="trail"></div>
+          <div class="halo"></div>
+          <svg class="sprite" width="28" height="48" viewBox="0 0 28 48" aria-label="Sprite de tren">
+            <rect x="4" y="4" width="20" height="40" rx="9" fill="#f8fafc" stroke="#0f172a" stroke-width="2" />
+            <rect x="10" y="6" width="8" height="36" rx="4" fill="#dc2626" />
+            <path d="M7 10 Q14 5 21 10 L19 16 L9 16 Z" fill="#0f172a" />
+            <circle cx="9" cy="6" r="1.5" fill="#fef08a" />
+            <circle cx="19" cy="6" r="1.5" fill="#fef08a" />
+          </svg>
+        </div>
+      </div>
+      <div class="card">
+        <h2>2. Atenuado en túnel</h2>
+        <div class="stage dark">
+          <div class="track tunnel"></div>
+          <div class="halo" style="background: rgba(234, 88, 12, 0.14);"></div>
+          <svg class="sprite tunnel" width="28" height="48" viewBox="0 0 28 48" aria-label="Sprite en túnel">
+            <rect x="4" y="4" width="20" height="40" rx="9" fill="#f8fafc" stroke="#0f172a" stroke-width="2" />
+            <rect x="10" y="6" width="8" height="36" rx="4" fill="#ea580c" />
+            <path d="M7 10 Q14 5 21 10 L19 16 L9 16 Z" fill="#0f172a" />
+          </svg>
+        </div>
+      </div>
+      <div class="card">
+        <h2>3. Agrupación a zoom bajo (&lt; 10.2)</h2>
+        <div class="stage">
+          <div class="cluster-badge">14</div>
+        </div>
+      </div>
+    </div>
+  </body>
+</html>
