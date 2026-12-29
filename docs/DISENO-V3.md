@@ -37,7 +37,7 @@
 3. **Favoritas rápidas**: hoy solo existe un botón `☆` por estación; v3 añade tarjetas rápidas (`Casa`, `Trabajo`) en la hoja de Inicio y una pestaña dedicada.
 4. **Ajustes + «Acerca de los datos»**: hoy el cambio de tema está en la cabecera y el texto legal en el pie; v3 añade una pantalla de Ajustes con tarjeta explícita de procedencia de datos y privacidad.
 5. **Iconografía y texto de marca**:
-   - En `splash.jpg` aparece el subtítulo *«Trenes de Cercanías Renfe en Madrid»* y en `onboarding-1.jpg` un icono de candado junto a *«Datos abiertos de Renfe»*. En la implementación se mantiene **marca 100 % propia** (sin logotipo ni tipografía oficial de Renfe) y un texto inequívoco de **app independiente, sin relación con Renfe ni Adif**.
+   - Se mantiene el subtítulo **«Trenes de Cercanías Renfe en Madrid»** en el splash y en el inicio, usando siempre **nombre y logotipo propios** (sin logotipo ni imagen oficial de Renfe) junto al pie legal obligatorio: `Datos abiertos de Renfe Cercanías/Adif (CC BY 4.0) · © OpenStreetMap contributors · App independiente, sin relación con Renfe ni Adif`.
 6. **Marcadores de tren en el mapa**:
    - La referencia muestra trenes alargados orientados sobre la vía y bocas de túnel marcadas. El marcador actual (`circle` + flecha `train-arrow`) es **provisional**; el sprite definitivo llegará en la fase de sprites manteniendo la proyección `<= 25 m` y la atenuación en túnel.
 
@@ -68,12 +68,7 @@ Se mantienen todos los colores de línea `C1`–`C10` (incluidas `C4a`, `C4b`, `
 2. **Fase v3-B — Incorporación (Splash + 3 pasos)**
    - Flujo inicial de 3 pantallas (con ilustraciones SVG propias sin marcas de Renfe), botón *Saltar*, permiso opcional de ubicación en paso 2 y preferencias locales en paso 3 (`localStorage`), más opción «Ver introducción de nuevo» en Ajustes.
    - **Entrega:** Tests E2E del flujo completo (Saltar, Permitir/Ahora no, Empezar) + `axe-core` AA + capturas.
-3. **Fase v3-C — Pestañas `Cerca` (estaciones cercanas + estado de líneas C1–C10), `Favoritas` y `Ajustes` («Acerca de los datos»)**
-   - Vista `Cerca` con listado por distancia + resumen de estado por línea; vista `Favoritas` editable; vista `Ajustes` con tema, privacidad sin cuentas y tarjeta «Acerca de los datos».
-   - **Entrega:** Vitest + Playwright + `axe-core` AA + capturas reales de las 3 pestañas.
-4. **Fase v3-D — Refinamiento v3 de `Ficha del tren`, `Ficha de estación`, estado vacío y sin conexión**
-   - Unificación visual con v3 manteniendo la conexión al mapa y el Principio de Verdad (`Simulación` en `?sim=1`, `Posición estimada` sin GPS, `Horario, no en directo` sin señal).
-   - **Entrega:** Suite completa en verde + capturas claro/oscuro.
+3. **Fase v3-C y v3-D** *(en espera de las maquetas de Canva para estado de líneas, favoritas, ficha del tren, fichas de estación, ajustes, estado vacío y sin conexión; no se implementan hasta recibirlas y aprobarlas)*.
 5. **Fase de Sprites (marcadores definitivos de tren sobre la vía)**
    - Sustitución del marcador provisional (`circle` + `train-arrow`) por sprite/silueta propia en perspectiva cenital inspirada en `inicio-claro.jpg` / `inicio-oscuro.jpg` (sin logotipos de Renfe), orientada por `bearingDeg` y atenuada en túneles.
    - **Entrega:** Tests de distancia `<= 25 m` y tangente + capturas en directo + medición de rendimiento.

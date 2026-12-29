@@ -224,4 +224,26 @@ test.describe("Etapa 1a E2E + Accesibilidad AA", () => {
       expect(results.violations, `Violaciones axe en ficha tema=${tema}`).toEqual([]);
     }
   });
+
+  test("13. Fase v3-A: Inicio con subtítulo, favoritas rápidas, barra inferior y AA en 390x844 y 360x740", async ({ page }) => {
+    for (const vp of [
+      { width: 390, height: 844 },
+      { width: 360, height: 740 },
+    ]) {
+      await page.setViewportSize(vp);
+      for (const tema of ["claro", "oscuro"] as const) {
+        await page.goto(`/?sim=1&tema=${tema}`);
+        await expect(page.locator(".hero-subtitle")).toContainText("Trenes de Cercanías Renfe en Madrid");
+        await expect(page.getByTestId("bottom-nav")).toBeVisible();
+        await expect(page.locator("[data-nav]")).toHaveCount(4);
+        await expect(page.locator('[data-quick-fav="casa"]')).toBeVisible();
+        await expect(page.locator(".legal")).toContainText("Datos abiertos de Renfe Cercanías/Adif (CC BY 4.0)");
+        const results = await new AxeBuilder({ page })
+          .withTags(["wcag2a", "wcag2aa"])
+          .exclude(".maplibregl-canvas")
+          .analyze();
+        expect(results.violations, `Violaciones axe v3-A ${vp.width}x${vp.height} tema=${tema}`).toEqual([]);
+      }
+    }
+  });
 });

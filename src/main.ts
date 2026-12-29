@@ -65,12 +65,37 @@ interface AppState {
   searchQuery: string;
 }
 
+interface QuickFavs {
+  casa: string | null;
+  trabajo: string | null;
+}
+
 function loadFavorites(): string[] {
   try {
     const raw = localStorage.getItem("visor_favs");
     return raw ? (JSON.parse(raw) as string[]) : [];
   } catch {
     return [];
+  }
+}
+
+function loadQuickFavs(): QuickFavs {
+  try {
+    const raw = localStorage.getItem("visor_quick_favs");
+    if (raw) return JSON.parse(raw) as QuickFavs;
+  } catch {
+    // ignorar
+  }
+  return { casa: null, trabajo: null };
+}
+
+function saveQuickFav(slot: "casa" | "trabajo", stationId: string): void {
+  const next = loadQuickFavs();
+  next[slot] = stationId;
+  try {
+    localStorage.setItem("visor_quick_favs", JSON.stringify(next));
+  } catch {
+    // ignorar
   }
 }
 
@@ -711,7 +736,10 @@ function render(): void {
   leftCol.innerHTML = `
         <div class="top-panel">
           <div class="hero-top">
-            <h1>Visor Cercanías Madrid</h1>
+            <div>
+              <h1>Visor Cercanías Madrid</h1>
+              <div class="hero-subtitle">Trenes de Cercanías Renfe en Madrid</div>
+            </div>
             <button
               id="btn-theme"
               class="btn"
@@ -793,6 +821,7 @@ function render(): void {
           </button>
           <div class="station-header">
             <div>
+              <div class="cerca-kicker">Cerca de ti</div>
               <h2 data-testid="station-title">${stop?.name ?? state.stationId}</h2>
               <div class="sub tabular">${state.stationId}</div>
               <div class="station-lines">
@@ -876,6 +905,36 @@ function render(): void {
             }
           </section>
 
+          ${(() => {
+            const qf = loadQuickFavs();
+            const casaStop = qf.casa ? INDEX.stops[qf.casa] : null;
+            const trabStop = qf.trabajo ? INDEX.stops[qf.trabajo] : null;
+            return `
+            <section id="quick-favs-section" class="quick-favs" aria-label="Estaciones favoritas rápidas">
+              <div class="quick-favs-title">Favoritas</div>
+              <div class="quick-favs-grid">
+                <button class="quick-fav-card" type="button" data-quick-fav="casa" aria-label="${casaStop ? `Ir a Casa: ${casaStop.name}` : `Guardar ${stop?.name ?? "esta estación"} como Casa`}">
+                  <span class="quick-fav-icon" aria-hidden="true">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+                  </span>
+                  <span class="quick-fav-text">
+                    <strong>Casa</strong>
+                    <span class="sub">${casaStop ? casaStop.name : "Fijar actual"}</span>
+                  </span>
+                </button>
+                <button class="quick-fav-card" type="button" data-quick-fav="trabajo" aria-label="${trabStop ? `Ir a Trabajo: ${trabStop.name}` : `Guardar ${stop?.name ?? "esta estación"} como Trabajo`}">
+                  <span class="quick-fav-icon" aria-hidden="true">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>
+                  </span>
+                  <span class="quick-fav-text">
+                    <strong>Trabajo</strong>
+                    <span class="sub">${trabStop ? trabStop.name : "Fijar actual"}</span>
+                  </span>
+                </button>
+              </div>
+            </section>`;
+          })()}
+
           ${
             state.debug && live
               ? `<pre class="debug-panel" data-testid="debug-panel">${JSON.stringify(
@@ -892,11 +951,65 @@ function render(): void {
               : ""
           }
           <footer class="legal">
-            App independiente, sin relación con Renfe ni Adif · Datos abiertos Renfe (CC BY 4.0) ·
-            Cartografía © OpenStreetMap contributors (ODbL) · Privacidad: sin cuentas ni seguimiento.
+            Datos abiertos de Renfe Cercanías/Adif (CC BY 4.0) · © OpenStreetMap contributors · App independiente, sin relación con Renfe ni Adif
           </footer>
         </section>
+
+        <nav class="bottom-nav" data-testid="bottom-nav" aria-label="Navegación principal">
+          <button class="bottom-nav-item active" type="button" data-nav="inicio" aria-current="page">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+            <span>Inicio</span>
+          </button>
+          <button class="bottom-nav-item" type="button" data-nav="cerca">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
+            <span>Cerca</span>
+          </button>
+          <button class="bottom-nav-item" type="button" data-nav="favoritas">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+            <span>Favoritas</span>
+          </button>
+          <button class="bottom-nav-item" type="button" data-nav="ajustes">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            <span>Ajustes</span>
+          </button>
+        </nav>
   `;
+
+  leftCol.querySelectorAll<HTMLButtonElement>("[data-quick-fav]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const slot = btn.dataset.quickFav as "casa" | "trabajo";
+      const qf = loadQuickFavs();
+      const targetId = qf[slot];
+      if (targetId && INDEX.stops[targetId] && targetId !== state.stationId) {
+        state.stationId = targetId;
+        state.lineFilter = null;
+        syncUrl();
+        recomputeDepartures();
+        render();
+      } else {
+        saveQuickFav(slot, state.stationId);
+        state.copyMessage = `Guardada como ${slot === "casa" ? "Casa" : "Trabajo"}`;
+        render();
+        setTimeout(() => {
+          state.copyMessage = null;
+          render();
+        }, 2000);
+      }
+    });
+  });
+
+  leftCol.querySelectorAll<HTMLButtonElement>("[data-nav]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const nav = btn.dataset.nav;
+      if (nav === "cerca") {
+        document.getElementById("btn-nearby")?.click();
+      } else if (nav === "favoritas") {
+        document.getElementById("quick-favs-section")?.scrollIntoView({ behavior: "smooth" });
+      } else if (nav === "ajustes") {
+        document.getElementById("btn-theme")?.click();
+      }
+    });
+  });
 
   // Hoja inferior arrastrable y con tap para ciclar (collapsed -> half -> expanded)
   const dragZone = document.getElementById("sheet-drag-zone");
