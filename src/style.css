@@ -351,30 +351,37 @@ button.btn:hover {
   left: 0;
   right: 0;
   bottom: calc(60px + env(safe-area-inset-bottom));
-  height: 41dvh;
+  height: 35dvh;
   background: var(--surface);
   border-radius: 24px 24px 0 0;
   box-shadow: var(--shadow-sheet);
   border-top: 1px solid var(--border);
-  padding: 6px 12px 10px;
+  padding: 4px 12px 8px;
   z-index: 15;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
   overflow-y: auto;
   transition: height 220ms ease;
 }
 
 .sheet[data-snap="collapsed"] {
-  height: 136px;
+  height: 120px;
 }
 
 .sheet[data-snap="half"] {
-  height: 41dvh;
+  height: 35dvh;
 }
 
 .sheet[data-snap="expanded"] {
-  height: 74dvh;
+  height: 68dvh;
+}
+
+@media (max-height: 760px) and (max-width: 899px) {
+  .sheet,
+  .sheet[data-snap="half"] {
+    height: 31dvh;
+  }
 }
 
 .sheet-drag-zone {
@@ -1007,6 +1014,17 @@ footer.legal {
 
 .bottom-nav-item.active {
   color: #0f766e;
+}
+
+.bottom-nav-item:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.nav-soon {
+  font-size: 0.56rem;
+  font-weight: 700;
+  opacity: 0.85;
 }
 
 [data-theme="dark"] .bottom-nav-item.active {

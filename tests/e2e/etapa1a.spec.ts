@@ -246,4 +246,51 @@ test.describe("Etapa 1a E2E + Accesibilidad AA", () => {
       }
     }
   });
+
+  test("14. Fase v3-A medidas px: mapa >= 30 %, sin solape con barra inferior y pestañas pendientes desactivadas", async ({ page }) => {
+    for (const vp of [
+      { width: 390, height: 844 },
+      { width: 360, height: 740 },
+    ]) {
+      await page.setViewportSize(vp);
+      for (const tema of ["claro", "oscuro"] as const) {
+        await page.goto(`/?sim=1&tema=${tema}`);
+        const m = await page.evaluate(() => {
+          const top = document.querySelector(".top-panel")?.getBoundingClientRect();
+          const sheet = document.getElementById("bottom-sheet")?.getBoundingClientRect();
+          const nav = document.querySelector('[data-testid="bottom-nav"]')?.getBoundingClientRect();
+          const legal = document.querySelector(".legal")?.getBoundingClientRect();
+          const cards = Array.from(document.querySelectorAll(".dep-card")).map((el) => el.getBoundingClientRect());
+          return { top, sheet, nav, legal, cards };
+        });
+
+        expect(m.nav?.height).toBeGreaterThanOrEqual(56);
+        expect(m.sheet && m.nav ? m.sheet.bottom <= m.nav.top + 1 : false).toBe(true);
+        const visibleMapPx = (m.sheet?.top ?? 0) - (m.top?.bottom ?? 0);
+        const visibleMapPct = (visibleMapPx / vp.height) * 100;
+        expect(visibleMapPct, `Mapa visible < 30% en ${vp.width}x${vp.height} ${tema}: ${visibleMapPct.toFixed(1)}%`).toBeGreaterThanOrEqual(30);
+
+        // Scroll al final de la hoja para comprobar que el pie legal no queda bajo la barra inferior
+        await page.evaluate(() => {
+          const sh = document.getElementById("bottom-sheet");
+          if (sh) sh.scrollTop = sh.scrollHeight;
+        });
+        const legalAfter = await page.evaluate(() => {
+          const nav = document.querySelector('[data-testid="bottom-nav"]')?.getBoundingClientRect();
+          const legal = document.querySelector(".legal")?.getBoundingClientRect();
+          return { navTop: nav?.top ?? 0, legalBottom: legal?.bottom ?? 0, legalHeight: legal?.height ?? 0 };
+        });
+        expect(legalAfter.legalBottom).toBeLessThanOrEqual(legalAfter.navTop + 1);
+
+        // Pestañas Cerca, Favoritas, Ajustes desactivadas hasta v3-C
+        for (const tab of ["cerca", "favoritas", "ajustes"]) {
+          await expect(page.locator(`[data-nav="${tab}"]`)).toBeDisabled();
+        }
+
+        console.info(
+          `[v3-A ${vp.width}x${vp.height} ${tema}] nav=${m.nav?.height.toFixed(0)}px | sheet=${m.sheet?.height.toFixed(0)}px | legal=${legalAfter.legalHeight.toFixed(0)}px | mapVisible=${visibleMapPx.toFixed(0)}px (${visibleMapPct.toFixed(1)}%)`
+        );
+      }
+    }
+  });
 });
