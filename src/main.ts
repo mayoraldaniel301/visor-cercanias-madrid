@@ -68,6 +68,7 @@ interface AppState {
   departures: StationDeparture[];
   nearest: Array<{ id: string; name: string; distanceM: number; lines: string[] }>;
   favorites: string[];
+  geoGranted: boolean;
   geoMessage: string | null;
   copyMessage: string | null;
   searchQuery: string;
@@ -173,6 +174,7 @@ const state: AppState = {
   departures: [],
   nearest: [],
   favorites: loadFavorites(),
+  geoGranted: false,
   geoMessage: null,
   copyMessage: null,
   searchQuery: "",
@@ -199,7 +201,7 @@ function formatHm(unixSec: number): string {
   }).format(new Date(unixSec * 1000));
 }
 
-function syncUrl(): void {
+function syncUrl(push = false): void {
   const next = buildShareableUrl(window.location.origin, window.location.pathname, {
     estacion: state.stationId,
     linea: state.lineFilter,
@@ -211,7 +213,11 @@ function syncUrl(): void {
   if (state.view === "ver-llegar" && state.selectedTrainId) {
     u.searchParams.set("vista", "ver-llegar");
   }
-  window.history.replaceState(null, "", u.toString());
+  if (push) {
+    window.history.pushState({ view: state.view, selectedTrainId: state.selectedTrainId }, "", u.toString());
+  } else {
+    window.history.replaceState(null, "", u.toString());
+  }
 }
 
 function recomputeDepartures(): void {
@@ -680,6 +686,7 @@ function ensureShell(root: HTMLElement): {
         onSelectStation: (stationId) => {
           state.stationId = stationId;
           state.lineFilter = null;
+          state.geoGranted = false;
           syncUrl();
           recomputeDepartures();
           render();
@@ -689,7 +696,7 @@ function ensureShell(root: HTMLElement): {
             state.selectedTrainId = tripId;
             state.view = "ver-llegar";
             state.vlTab = "mapa";
-            syncUrl();
+            syncUrl(true);
             render();
           }
         },
@@ -750,6 +757,7 @@ function renderOnboardingOverlay(): void {
           state.nearest = findNearestStations(INDEX, pos.coords.latitude, pos.coords.longitude, 5);
           if (state.nearest[0]) {
             state.stationId = state.nearest[0].id;
+            state.geoGranted = true;
             recomputeDepartures();
           }
           state.onboardingStep = 3;
@@ -895,7 +903,9 @@ function render(): void {
                         )
                         .join("")}
                     </div>`
-                  : ""
+                  : state.searchQuery.trim().length > 0
+                    ? `<div class="autocomplete" role="status"><div class="autocomplete-empty">Sin resultados para «${state.searchQuery.trim().replace(/</g, "&lt;")}»</div></div>`
+                    : ""
               }
             </div>
             ${state.geoMessage ? `<div class="sub">${state.geoMessage}</div>` : ""}
@@ -919,7 +929,7 @@ function render(): void {
             stop && stop.lines.length > 0
               ? `<div class="chips-wrap">
                   <div class="line-chips" role="group" aria-label="Filtrar por línea">
-                    <button class="chip ${!state.lineFilter ? "active" : ""}" style="background:var(--text);color:var(--bg)" data-line="" type="button">Todas</button>
+                    <button class="chip ${!state.lineFilter ? "active" : ""}" style="${!state.lineFilter ? "background:var(--text);color:var(--bg)" : "background:var(--surface-2);color:var(--text)"}" data-line="" type="button">Todas</button>
                     ${stop.lines
                       .map((ln) => {
                         const lc = lineColors(ln);
@@ -939,7 +949,7 @@ function render(): void {
           </button>
           <div class="station-header">
             <div>
-              <div class="cerca-kicker">Cerca de ti</div>
+              <div class="cerca-kicker">${state.geoGranted ? "Cerca de ti" : `Estación: ${stop?.name ?? state.stationId}`}</div>
               <h2 data-testid="station-title">${stop?.name ?? state.stationId}</h2>
               <div class="sub tabular">${state.stationId}</div>
               <div class="station-lines">
@@ -1078,17 +1088,9 @@ function render(): void {
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
             <span>Inicio</span>
           </button>
-          <button class="bottom-nav-item" type="button" data-nav="cerca" disabled aria-disabled="true" title="Próximamente en v3-C">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
-            <span>Cerca <small class="nav-soon">Próx.</small></span>
-          </button>
-          <button class="bottom-nav-item" type="button" data-nav="favoritas" disabled aria-disabled="true" title="Próximamente en v3-C">
+          <button class="bottom-nav-item" type="button" data-nav="favoritas">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
-            <span>Favoritas <small class="nav-soon">Próx.</small></span>
-          </button>
-          <button class="bottom-nav-item" type="button" data-nav="ajustes" disabled aria-disabled="true" title="Próximamente en v3-C">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-            <span>Ajustes <small class="nav-soon">Próx.</small></span>
+            <span>Favoritas</span>
           </button>
         </nav>
   `;
@@ -1119,15 +1121,18 @@ function render(): void {
   leftCol.querySelectorAll<HTMLButtonElement>("[data-nav]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const nav = btn.dataset.nav;
-      if (nav === "cerca") {
-        document.getElementById("btn-nearby")?.click();
-      } else if (nav === "favoritas") {
-        document.getElementById("quick-favs-section")?.scrollIntoView({ behavior: "smooth" });
-      } else if (nav === "ajustes") {
-        document.getElementById("btn-theme")?.click();
+      if (nav === "favoritas") {
+        const sh = document.getElementById("bottom-sheet");
+        if (sh && sh.dataset.snap === "collapsed") {
+          state.sheetSnap = "half";
+          sh.dataset.snap = "half";
+        }
+        document.getElementById("quick-favs-section")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
       }
     });
   });
+
+  leftCol.querySelector(".chip.active")?.scrollIntoView({ inline: "center", block: "nearest" });
 
   // Hoja inferior arrastrable y con tap para ciclar (collapsed -> half -> expanded)
   const dragZone = document.getElementById("sheet-drag-zone");
@@ -1218,7 +1223,9 @@ function render(): void {
                 )
                 .join("")}
             </div>`
-          : "";
+          : state.searchQuery.trim().length > 0
+            ? `<div class="autocomplete" role="status"><div class="autocomplete-empty">Sin resultados para «${state.searchQuery.trim().replace(/</g, "&lt;")}»</div></div>`
+            : "";
       bindAutocompleteClicks();
     }
   });
@@ -1239,12 +1246,14 @@ function render(): void {
         state.geoMessage = null;
         if (state.nearest[0]) {
           state.stationId = state.nearest[0].id;
+          state.geoGranted = true;
           syncUrl();
           recomputeDepartures();
         }
         render();
       },
       () => {
+        state.geoGranted = false;
         state.geoMessage = "Permiso de ubicación denegado o no disponible.";
         render();
       },
@@ -1278,7 +1287,7 @@ function render(): void {
       state.selectedTrainId = card.dataset.trip || null;
       state.view = "ver-llegar";
       state.vlTab = "mapa";
-      syncUrl();
+      syncUrl(true);
       render();
     });
   });
@@ -1324,6 +1333,15 @@ document.addEventListener("visibilitychange", () => {
 
 window.addEventListener("online", () => void refreshLiveFeed(true));
 window.addEventListener("offline", () => void refreshLiveFeed(true));
+window.addEventListener("popstate", () => {
+  const p = parseUrlParams(window.location.search);
+  state.stationId = p.estacion && INDEX.stops[p.estacion] ? p.estacion : DEFAULT_STATION_ID;
+  state.lineFilter = p.linea;
+  state.selectedTrainId = p.tren;
+  state.view = p.tren ? "ver-llegar" : "main";
+  recomputeDepartures();
+  render();
+});
 
 recomputeDepartures();
 render();

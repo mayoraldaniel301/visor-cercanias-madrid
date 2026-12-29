@@ -257,7 +257,8 @@ test.describe("Etapa 1a E2E + Accesibilidad AA", () => {
         await page.goto(`/?sim=1&tema=${tema}`);
         await expect(page.locator(".hero-subtitle")).toContainText("Trenes de Cercanías Renfe en Madrid");
         await expect(page.getByTestId("bottom-nav")).toBeVisible();
-        await expect(page.locator("[data-nav]")).toHaveCount(4);
+        await expect(page.locator("[data-nav]")).toHaveCount(2);
+        await expect(page.locator('[data-nav="favoritas"]')).toBeEnabled();
         await expect(page.locator('[data-quick-fav="casa"]')).toBeVisible();
         await expect(page.locator(".legal")).toContainText("Datos abiertos de Renfe Cercanías/Adif (CC BY 4.0)");
         const results = await new AxeBuilder({ page })
@@ -304,10 +305,10 @@ test.describe("Etapa 1a E2E + Accesibilidad AA", () => {
         });
         expect(legalAfter.legalBottom).toBeLessThanOrEqual(legalAfter.navTop + 1);
 
-        // Pestañas Cerca, Favoritas, Ajustes desactivadas hasta v3-C
-        for (const tab of ["cerca", "favoritas", "ajustes"]) {
-          await expect(page.locator(`[data-nav="${tab}"]`)).toBeDisabled();
-        }
+        // Pestaña Favoritas habilitada y Cerca/Ajustes ocultas hasta v3-C (H7)
+        await expect(page.locator('[data-nav="favoritas"]')).toBeEnabled();
+        await expect(page.locator('[data-nav="cerca"]')).toHaveCount(0);
+        await expect(page.locator('[data-nav="ajustes"]')).toHaveCount(0);
 
         console.info(
           `[v3-A ${vp.width}x${vp.height} ${tema}] nav=${m.nav?.height.toFixed(0)}px | sheet=${m.sheet?.height.toFixed(0)}px | legal=${legalAfter.legalHeight.toFixed(0)}px | mapVisible=${visibleMapPx.toFixed(0)}px (${visibleMapPct.toFixed(1)}%)`
@@ -374,5 +375,25 @@ test.describe("Etapa 1a E2E + Accesibilidad AA", () => {
     await page.goto("/?estacion=18000");
     await expect(page.getByTestId("feed-status")).toContainText("Primer tren a las");
     await expect(page.getByTestId("feed-status")).not.toContainText("En directo");
+  });
+
+  test("18. Fix-1 H4-H8: popstate atrás, Estación: X sin GPS, Todas inactiva y buscador vacío", async ({ page }) => {
+    await page.goto("/?sim=1");
+    await expect(page.locator(".cerca-kicker")).toContainText("Estación: Madrid-Atocha Cercanías");
+
+    // H5: al pulsar C4b, Todas deja de estar active
+    await page.locator('[data-line="C4b"]').click();
+    await expect(page.locator('[data-line=""]')).not.toHaveClass(/active/);
+    await page.locator('[data-line=""]').click();
+
+    // H4: abrir tren y pulsar atrás del navegador vuelve a la estación sin salir
+    await page.locator(".dep-card").first().click();
+    await expect(page.locator("h1")).toContainText("Ficha del tren");
+    await page.goBack();
+    await expect(page.getByTestId("station-title")).toBeVisible();
+
+    // H8: buscador sin resultados
+    await page.locator("#station-search").fill("zzzzinexistente");
+    await expect(page.locator(".autocomplete-empty")).toContainText("Sin resultados para");
   });
 });
