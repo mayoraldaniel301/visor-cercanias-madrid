@@ -8,6 +8,7 @@ import {
   getNextScheduledDeparture,
   getStationDepartures,
   parsePlatformLabel,
+  resolveLiveFeedWithGrace,
   scheduledUnixFromServiceDate,
   type GtfsMadridIndex,
   type RawGtfsRtFeed,
@@ -264,5 +265,56 @@ describe("Aviso de independencia, atribuciones y sistema de diseño", () => {
     expect(css).toContain('[data-theme="dark"]');
     expect(css).toContain("min-height: 44px");
     expect(css).toContain("prefers-reduced-motion: reduce");
+  });
+
+  it("conserva últimos trenes válidos hasta 120 s si llega 0 trenes de Madrid y vacía si persiste", () => {
+    const t0 = 1_798_540_000;
+    const valid = {
+      status: "live" as const,
+      feedTimestamp: t0,
+      fetchedAt: t0,
+      ageSec: 0,
+      trains: [
+        {
+          tripId: "T1",
+          vehicleId: "V1",
+          line: "C5",
+          routeId: "R5",
+          color: "#15803D",
+          headsign: "Humanes",
+          directionId: 0,
+          platform: null,
+          currentStatus: "STOPPED_AT" as const,
+          stopId: "18000",
+          position: { lat: 40.4065, lon: -3.6887 },
+          vehicleTimestamp: t0,
+          scheduleRelationship: "SCHEDULED" as const,
+          nextStopId: "18000",
+          nextArrivalUnix: t0 + 60,
+          nextStopSkipped: false,
+          delaySec: 0,
+          delayDiscrepancy: false,
+        },
+      ],
+      alerts: [],
+      meta: { nationalVehicles: 1, madridVehicles: 1, rejectedOtherNucleos: 0, discrepancyCount: 0, discrepancies: [] },
+    };
+    const emptyIncoming = {
+      ...valid,
+      status: "degraded" as const,
+      degradedReason: "Sin trenes de Madrid en el feed",
+      trains: [],
+      meta: { nationalVehicles: 280, madridVehicles: 0, rejectedOtherNucleos: 280, discrepancyCount: 0, discrepancies: [] },
+    };
+
+    const within120 = resolveLiveFeedWithGrace(valid, emptyIncoming, t0 + 45, 120);
+    expect(within120.feed.status).toBe("degraded");
+    expect(within120.feed.degradedReason).toContain("Dato desactualizado");
+    expect(within120.feed.trains).toHaveLength(1);
+    expect(within120.nextLastValid).not.toBeNull();
+
+    const after120 = resolveLiveFeedWithGrace(valid, emptyIncoming, t0 + 125, 120);
+    expect(after120.feed.trains).toHaveLength(0);
+    expect(after120.nextLastValid).toBeNull();
   });
 });

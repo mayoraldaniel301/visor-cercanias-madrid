@@ -3,6 +3,7 @@ import {
   getMadridDateParts,
   getNextScheduledDeparture,
   getStationDepartures,
+  resolveLiveFeedWithGrace,
   scheduledUnixFromServiceDate,
   type GtfsMadridIndex,
   type LiveFeedResponse,
@@ -49,6 +50,7 @@ const LINE_PALETTE: Record<string, { bg: string; fg: string; ramal?: "a" | "b" }
 let lastFetchMs = 0;
 let pollTimer: number | null = null;
 let mapController: CercaniasMapController | null = null;
+let lastValidLiveFeed: LiveFeedResponse | null = null;
 
 type ThemeMode = "light" | "dark";
 type ViewMode = "main" | "ver-llegar";
@@ -357,13 +359,18 @@ async function refreshLiveFeed(force = false): Promise<void> {
   try {
     const res = await fetch(`${API_BASE}/api/live`, { cache: "no-store" });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    state.liveFeed = (await res.json()) as LiveFeedResponse;
+    const incoming = (await res.json()) as LiveFeedResponse;
+    const nowUnix = Math.floor(Date.now() / 1000);
+    const resolved = resolveLiveFeedWithGrace(lastValidLiveFeed, incoming, nowUnix, 120);
+    state.liveFeed = resolved.feed;
+    lastValidLiveFeed = resolved.nextLastValid;
   } catch (err) {
-    state.liveFeed = {
+    const nowUnix = Math.floor(Date.now() / 1000);
+    const fallback: LiveFeedResponse = {
       status: "degraded",
       degradedReason: err instanceof Error ? err.message : "Error de conexión",
       feedTimestamp: null,
-      fetchedAt: Math.floor(Date.now() / 1000),
+      fetchedAt: nowUnix,
       ageSec: null,
       trains: [],
       alerts: [],
@@ -375,6 +382,9 @@ async function refreshLiveFeed(force = false): Promise<void> {
         discrepancies: [],
       },
     };
+    const resolved = resolveLiveFeedWithGrace(lastValidLiveFeed, fallback, nowUnix, 120);
+    state.liveFeed = resolved.feed;
+    lastValidLiveFeed = resolved.nextLastValid;
   }
   state.loading = false;
   recomputeDepartures();

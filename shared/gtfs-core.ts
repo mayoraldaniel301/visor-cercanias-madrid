@@ -636,3 +636,35 @@ export function getNextScheduledDeparture(
 
   return best;
 }
+
+/**
+ * Conserva los últimos trenes válidos hasta `maxGraceSec` (120 s) cuando el feed
+ * llega temporalmente vacío (0 trenes de Madrid) o degradado, evitando vaciar el mapa.
+ */
+export function resolveLiveFeedWithGrace(
+  prevValid: LiveFeedResponse | null,
+  incoming: LiveFeedResponse,
+  nowUnixSec: number,
+  maxGraceSec = 120
+): { feed: LiveFeedResponse; nextLastValid: LiveFeedResponse | null } {
+  if (incoming.status === "live" && incoming.trains.length > 0) {
+    return { feed: incoming, nextLastValid: incoming };
+  }
+  if (prevValid && prevValid.trains.length > 0) {
+    const refTs = prevValid.feedTimestamp ?? prevValid.fetchedAt;
+    const elapsedSec = Math.max(0, nowUnixSec - refTs);
+    if (elapsedSec <= maxGraceSec) {
+      return {
+        feed: {
+          ...prevValid,
+          status: "degraded",
+          degradedReason: `Dato desactualizado (${elapsedSec} s)`,
+          fetchedAt: nowUnixSec,
+          ageSec: elapsedSec,
+        },
+        nextLastValid: prevValid,
+      };
+    }
+  }
+  return { feed: incoming, nextLastValid: null };
+}

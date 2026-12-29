@@ -412,4 +412,44 @@ test.describe("Etapa 1a E2E + Accesibilidad AA", () => {
     await page.locator('[data-quick-fav="trabajo"]').click();
     await expect(page.getByTestId("same-fav-warn")).toBeVisible();
   });
+
+  test("21. Feed con 0 trenes de Madrid conserva últimos trenes <=120 s con Dato desactualizado", async ({ page }) => {
+    let calls = 0;
+    await page.route("**/api/live", (route) => {
+      calls++;
+      if (calls === 1) {
+        return route.fulfill({ json: MOCK_LIVE_OK });
+      }
+      return route.fulfill({
+        json: {
+          ...MOCK_LIVE_OK,
+          status: "degraded",
+          degradedReason: "Sin trenes de Madrid en el feed",
+          trains: [],
+          meta: { ...MOCK_LIVE_OK.meta, madridVehicles: 0 },
+        },
+      });
+    });
+
+    await page.goto("/?estacion=18000");
+    await expect(page.getByTestId("feed-status")).toContainText("En directo");
+    await page.waitForFunction(
+      () => ((window as unknown as { __visorProjectedTrains?: { count?: number } }).__visorProjectedTrains?.count ?? 0) > 0,
+      { timeout: 10000 }
+    );
+
+    // Simular regreso a pestaña tras >20 s para disparar el 2.º refresco con 0 trenes
+    await page.evaluate(() => {
+      Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true });
+    });
+    // Avanzar reloj > 20 s y disparar visibilitychange
+    await page.clock.install({ time: Date.now() + 25_000 });
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+
+    await expect(page.getByTestId("feed-status")).toContainText("Dato desactualizado");
+    const countAfter = await page.evaluate(
+      () => (window as unknown as { __visorProjectedTrains?: { count?: number } }).__visorProjectedTrains?.count ?? 0
+    );
+    expect(countAfter).toBeGreaterThan(0);
+  });
 });
