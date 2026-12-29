@@ -1199,6 +1199,105 @@ footer.legal {
   color: var(--muted);
 }
 
+.updated-ago {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 6px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--accent-ink, #0f766e);
+  background: rgba(13, 148, 136, 0.11);
+}
+
+[data-theme="dark"] .updated-ago {
+  color: #2dd4bf;
+  background: rgba(20, 184, 166, 0.16);
+}
+
+.stops-timeline {
+  display: flex;
+  flex-direction: column;
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  background: var(--surface-card);
+  border: 1px solid var(--border);
+}
+
+.timeline-stop {
+  display: grid;
+  grid-template-columns: 20px 1fr auto;
+  gap: 10px;
+  align-items: start;
+  padding-bottom: 12px;
+  position: relative;
+}
+
+.timeline-stop:last-child {
+  padding-bottom: 2px;
+}
+
+.timeline-stop:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  left: 9px;
+  top: 16px;
+  bottom: 0;
+  width: 2px;
+  background: var(--border);
+}
+
+.timeline-stop.is-passed:not(:last-child)::before {
+  background: var(--accent);
+}
+
+.timeline-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  border: 2.5px solid var(--muted);
+  background: var(--surface-card);
+  margin: 3px 0 0 4px;
+  position: relative;
+  z-index: 1;
+  transition: transform 180ms ease, border-color 180ms ease;
+}
+
+.timeline-stop.is-passed .timeline-dot {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.timeline-stop.is-next .timeline-dot {
+  border-color: var(--accent);
+  background: var(--surface-card);
+  box-shadow: 0 0 0 4px rgba(13, 148, 136, 0.22);
+}
+
+.timeline-stop.is-target .timeline-dot {
+  border-color: var(--text);
+  background: var(--text);
+}
+
+.timeline-stop.is-target {
+  background: rgba(13, 148, 136, 0.08);
+  border-radius: 10px;
+  padding: 6px 8px 10px 4px;
+  margin: 0 -4px 4px;
+}
+
+.skeleton-summary {
+  height: 112px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: linear-gradient(90deg, var(--surface-card) 25%, var(--surface-2) 50%, var(--surface-card) 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.2s infinite linear;
+  margin-bottom: 10px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -1206,4 +1305,11 @@ footer.legal {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
   }
+}
+
+:root[data-motion="reduced"] *,
+:root[data-motion="reduced"] *::before,
+:root[data-motion="reduced"] *::after {
+  transition-duration: 0.01ms !important;
+  animation-duration: 0.01ms !important;
 }

@@ -15,13 +15,17 @@ import {
 
 let protocolRegistered = false;
 
-const HUB_IDS = new Set([
-  "18000", // Atocha
-  "17000", // Chamartín
-  "18101", // Sol
+const PRIMARY_HUB_IDS = new Set([
+  "18000", // Madrid-Atocha Cercanías
+  "17000", // Madrid-Chamartín-Clara Campoamor
   "18002", // Nuevos Ministerios
-  "10000", // Príncipe Pío
-  "18001", // Recoletos
+  "10000", // Madrid-Príncipe Pío
+  "18101", // Sol
+  "18001", // Madrid-Recoletos
+]);
+
+const HUB_IDS = new Set([
+  ...PRIMARY_HUB_IDS,
   "18003", // Méndez Álvaro
   "35600", // Embajadores
 ]);
@@ -124,7 +128,12 @@ function buildStationsGeoJson(index: GtfsMadridIndex): GeoJSON.FeatureCollection
     features: Object.entries(index.stops).map(([id, s]) => ({
       type: "Feature",
       geometry: { type: "Point", coordinates: [s.lon, s.lat] },
-      properties: { id, name: s.name, isHub: HUB_IDS.has(id) ? 1 : 0 },
+      properties: {
+        id,
+        name: s.name,
+        isHub: HUB_IDS.has(id) ? 1 : 0,
+        hubRank: PRIMARY_HUB_IDS.has(id) ? 1 : HUB_IDS.has(id) ? 2 : 3,
+      },
     })),
   };
 }
@@ -372,7 +381,7 @@ function buildMapStyle(
           "text-offset": [0, 1.15],
           "text-anchor": "top",
           "text-allow-overlap": false,
-          "symbol-sort-key": ["case", ["==", ["get", "id"], selectedStationId], 0, 1],
+          "symbol-sort-key": ["case", ["==", ["get", "id"], selectedStationId], 0, ["get", "hubRank"]],
         },
         paint: {
           "text-color": labelColor,

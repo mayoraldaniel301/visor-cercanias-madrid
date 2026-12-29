@@ -129,7 +129,7 @@ test.describe("Etapa 1a E2E + Accesibilidad AA", () => {
 
     await expect(page.locator("h1")).toContainText("Ficha del tren");
     await expect(page.locator("canvas.maplibregl-canvas")).toBeVisible();
-    await expect(page.locator(".stop-row").first()).toBeVisible();
+    await expect(page.locator(".timeline-stop").first()).toBeVisible();
     const focused = await page.evaluate(
       () => (window as unknown as { __visorFocusedTrain?: { tripId: string } }).__visorFocusedTrain
     );
@@ -473,5 +473,23 @@ test.describe("Etapa 1a E2E + Accesibilidad AA", () => {
     expect(stats?.spritesLoaded).toBe(true);
     expect(stats?.count ?? 0).toBeGreaterThan(0);
     expect(stats?.trailCount ?? 0).toBeGreaterThan(0);
+  });
+
+  test("23. Paso 6: panel con Actualizado hace X s, línea de tiempo de paradas y AA", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/?estacion=18000");
+    await expect(page.getByTestId("updated-ago")).toBeVisible();
+    await expect(page.getByTestId("updated-ago")).toContainText(/Actualizado|Horario/);
+
+    const firstCard = page.locator("[data-trip]").first();
+    await expect(firstCard).toBeVisible();
+    await firstCard.click();
+
+    await expect(page.getByTestId("stops-timeline")).toBeVisible();
+    const stopCount = await page.locator(".timeline-stop").count();
+    expect(stopCount).toBeGreaterThan(1);
+
+    const axeResults = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
+    expect(axeResults.violations).toEqual([]);
   });
 });

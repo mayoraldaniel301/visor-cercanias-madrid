@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Mockup Paso 6 · Apariencia premium</title>
+    <style>
+      :root {
+        --bg: #f4f7f8;
+        --card: #ffffff;
+        --ink: #0f172a;
+        --muted: #475569;
+        --accent: #0d9488;
+        --border: #dbe4ea;
+      }
+      body {
+        margin: 0;
+        padding: 24px;
+        font-family: system-ui, -apple-system, sans-serif;
+        background: var(--bg);
+        color: var(--ink);
+        font-variant-numeric: tabular-nums;
+      }
+      h1 { font-size: 1.25rem; margin: 0 0 6px; }
+      p { color: var(--muted); margin: 0 0 18px; font-size: 0.92rem; }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+        gap: 16px;
+      }
+      .card {
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        padding: 16px;
+      }
+      .card h2 { font-size: 0.95rem; margin: 0 0 12px; }
+      .updated {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 0.78rem;
+        color: var(--accent);
+        font-weight: 600;
+        background: rgba(13, 148, 136, 0.1);
+        padding: 4px 10px;
+        border-radius: 999px;
+      }
+      .timeline {
+        display: flex;
+        flex-direction: column;
+        gap: 0;
+      }
+      .tl-item {
+        display: grid;
+        grid-template-columns: 22px 1fr auto;
+        gap: 10px;
+        align-items: start;
+        padding-bottom: 14px;
+        position: relative;
+      }
+      .tl-item:not(:last-child)::before {
+        content: "";
+        position: absolute;
+        left: 9px;
+        top: 16px;
+        bottom: 0;
+        width: 2px;
+        background: #cbd5e1;
+      }
+      .tl-item.passed:not(:last-child)::before { background: var(--accent); }
+      .tl-dot {
+        width: 14px;
+        height: 14px;
+        border-radius: 999px;
+        border: 2.5px solid #94a3b8;
+        background: #fff;
+        margin-top: 2px;
+        margin-left: 3px;
+        z-index: 1;
+      }
+      .tl-item.passed .tl-dot { border-color: var(--accent); background: var(--accent); }
+      .tl-item.next .tl-dot { border-color: var(--accent); box-shadow: 0 0 0 4px rgba(13,148,136,0.2); }
+      .tl-item.target .tl-dot { border-color: #0f172a; background: #0f172a; }
+      .skeleton {
+        height: 54px;
+        border-radius: 12px;
+        background: linear-gradient(90deg, #e2e8f0 25%, #f1f5f9 50%, #e2e8f0 75%);
+        margin-bottom: 8px;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Mockup Paso 6 · Apariencia premium</h1>
+    <p>Línea de tiempo de paradas, indicador «Actualizado hace X s», skeletons, transiciones/háptica desactivables, jerarquía de etiquetas e iconos SVG propios.</p>
+    <div class="grid">
+      <div class="card">
+        <h2>1. Salidas · Actualizado hace X s</h2>
+        <div style="font-weight:700;font-size:1.1rem;margin-bottom:6px;">Madrid-Atocha Cercanías</div>
+        <span class="updated">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+          Actualizado hace 6 s
+        </span>
+      </div>
+      <div class="card">
+        <h2>2. Línea de tiempo de paradas</h2>
+        <div class="timeline">
+          <div class="tl-item passed"><span class="tl-dot"></span><div><strong>Sol</strong><div style="font-size:12px;color:var(--muted)">Completada</div></div><strong>08:26</strong></div>
+          <div class="tl-item next"><span class="tl-dot"></span><div><strong>Madrid-Atocha Cercanías</strong><div style="font-size:12px;color:var(--accent)">Próxima parada · Tu estación</div></div><strong>08:30</strong></div>
+          <div class="tl-item"><span class="tl-dot"></span><div><strong>Villaverde Bajo</strong></div><strong>08:37</strong></div>
+        </div>
+      </div>
+      <div class="card">
+        <h2>3. Skeletons (sin spinners)</h2>
+        <div class="skeleton"></div>
+        <div class="skeleton"></div>
+      </div>
+    </div>
+  </body>
+</html>

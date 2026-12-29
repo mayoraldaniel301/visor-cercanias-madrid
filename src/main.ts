@@ -151,6 +151,50 @@ function applyTheme(theme: ThemeMode): void {
   }
 }
 
+function getInitialMotionReduced(): boolean {
+  try {
+    const saved = localStorage.getItem("visor_motion_reduced");
+    if (saved === "1") return true;
+    if (saved === "0") return false;
+  } catch {
+    // ignorar
+  }
+  return Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
+}
+
+function applyMotionPreference(reduced: boolean): void {
+  document.documentElement.setAttribute("data-motion", reduced ? "reduced" : "normal");
+  try {
+    localStorage.setItem("visor_motion_reduced", reduced ? "1" : "0");
+  } catch {
+    // ignorar
+  }
+}
+
+function triggerHaptic(ms = 10): void {
+  if (getInitialMotionReduced()) return;
+  try {
+    if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+      navigator.vibrate(ms);
+    }
+  } catch {
+    // ignorar si el navegador bloquea vibración sin gesto
+  }
+}
+
+function formatUpdatedAgo(feedTimestamp: number | null, simMode: boolean, offline: boolean): string {
+  if (simMode) return "Simulación · hora punta";
+  if (offline) return "Sin conexión · horario teórico";
+  if (!feedTimestamp) return "Horario teórico GTFS";
+  const diffSec = Math.max(0, Math.floor(Date.now() / 1000) - feedTimestamp);
+  if (diffSec < 3) return "Actualizado ahora";
+  if (diffSec < 60) return `Actualizado hace ${diffSec} s`;
+  const min = Math.floor(diffSec / 60);
+  return `Actualizado hace ${min} min`;
+}
+
+applyMotionPreference(getInitialMotionReduced());
+
 const initialParams = parseUrlParams(window.location.search);
 const invalidStationParam =
   initialParams.estacion && !INDEX.stops[initialParams.estacion]
@@ -561,14 +605,20 @@ function renderVerLlegar(): string {
   const platform = liveTrain?.platform ?? dep?.platform ?? null;
 
   let stateNotice = "";
-  if (state.loading) {
-    stateNotice = `<div class="sub" data-testid="train-loading" style="margin-bottom:8px;">Consultando estado del tren...</div>`;
-  } else if (state.offline || state.liveFeed?.status === "degraded") {
+  if (state.offline || state.liveFeed?.status === "degraded") {
     stateNotice = `<div class="sub" data-testid="train-error" style="margin-bottom:8px;">Feed no disponible (${state.offline ? "sin conexión" : state.liveFeed?.degradedReason ?? "error"}) · Mostrando horario teórico GTFS.</div>`;
   }
 
   let tabBody = "";
-  if (state.vlTab === "mapa") {
+  if (state.loading) {
+    tabBody = `
+      <div data-testid="train-loading" aria-busy="true" aria-label="Consultando estado del tren">
+        <div class="skeleton-summary"></div>
+        <div class="skeleton-card"></div>
+        <div class="skeleton-card"></div>
+      </div>
+    `;
+  } else if (state.vlTab === "mapa") {
     tabBody = `
       <div class="vl-summary-card">
         <div class="vl-card-top">
@@ -593,8 +643,8 @@ function renderVerLlegar(): string {
             : ""
         }
       </div>
-      <div class="vl-stops-heading">Paradas del viaje (${pattern.stops.length})</div>
-      <div class="vl-list-panel">
+      <div class="vl-stops-heading">Línea de tiempo de paradas (${pattern.stops.length})</div>
+      <div class="stops-timeline" data-testid="stops-timeline">
         ${pattern.stops
           .map((sid, idx) => {
             const stName = INDEX.stops[sid]?.name ?? sid;
@@ -603,6 +653,14 @@ function renderVerLlegar(): string {
             const mm = String(Math.floor((sec % 3600) / 60)).padStart(2, "0");
             const isTarget = sid === state.stationId;
             const isNext = sid === liveTrain?.nextStopId;
+            const isPassed = liveTrain && nextIdx >= 0 && idx < nextIdx;
+            const stateCls = [
+              isPassed ? "is-passed" : "",
+              isNext ? "is-next" : "",
+              isTarget ? "is-target" : "",
+            ]
+              .filter(Boolean)
+              .join(" ");
             let stopDelayBadge = "";
             if (liveTrain && nextIdx >= 0 && delayMin !== null) {
               if (idx < nextIdx) {
@@ -613,7 +671,8 @@ function renderVerLlegar(): string {
                 stopDelayBadge = `<span class="sub tabular">${delayMin > 0 ? `+${delayMin}` : delayMin} min est.</span>`;
               }
             }
-            return `<div class="stop-row ${isTarget ? "highlight" : ""}">
+            return `<div class="timeline-stop ${stateCls}">
+              <span class="timeline-dot" aria-hidden="true"></span>
               <div>
                 <strong>${stName}</strong>
                 ${isTarget ? `<div class="sub">Tu estación</div>` : isNext ? `<div class="sub">Próxima parada</div>` : ""}
@@ -981,6 +1040,10 @@ function render(): void {
               <div class="cerca-kicker">${state.geoGranted ? "Cerca de ti" : `Estación: ${stop?.name ?? state.stationId}`}</div>
               <h2 data-testid="station-title">${stop?.name ?? state.stationId}</h2>
               <div class="sub tabular">Código estación: ${state.stationId}</div>
+              <div class="updated-ago tabular" data-testid="updated-ago">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+                <span class="updated-ago-text">${formatUpdatedAgo(live?.feedTimestamp ?? null, isSimMode(), state.offline)}</span>
+              </div>
               <div class="station-lines">
                 ${(stop?.lines ?? [])
                   .map((ln) => {
@@ -1327,6 +1390,7 @@ function render(): void {
 
   leftCol.querySelectorAll<HTMLButtonElement>("[data-line]").forEach((btn) => {
     btn.addEventListener("click", () => {
+      triggerHaptic(8);
       state.lineFilter = btn.dataset.line || null;
       syncUrl();
       recomputeDepartures();
@@ -1336,6 +1400,7 @@ function render(): void {
 
   leftCol.querySelectorAll<HTMLElement>("[data-trip]").forEach((card) => {
     card.addEventListener("click", () => {
+      triggerHaptic(12);
       state.selectedTrainId = card.dataset.trip || null;
       state.view = "ver-llegar";
       state.vlTab = "mapa";
@@ -1345,6 +1410,7 @@ function render(): void {
   });
 
   document.getElementById("btn-share")?.addEventListener("click", async () => {
+    triggerHaptic(8);
     syncUrl();
     try {
       await navigator.clipboard.writeText(window.location.href);
@@ -1401,3 +1467,14 @@ void refreshLiveFeed(true);
 if (document.visibilityState !== "hidden") {
   startPolling();
 }
+
+window.setInterval(() => {
+  const el = document.querySelector<HTMLElement>("[data-testid='updated-ago'] .updated-ago-text");
+  if (el) {
+    el.textContent = formatUpdatedAgo(
+      state.liveFeed?.feedTimestamp ?? null,
+      isSimMode(),
+      state.offline
+    );
+  }
+}, 1000);
