@@ -127,6 +127,7 @@ export interface TrainTrackerState {
   lastFeedUnix: number | null;
   lastVertexIdx: number;
   lastLine: string;
+  jumpStreak: number;
 }
 
 const DEG_TO_RAD = Math.PI / 180;
@@ -446,6 +447,7 @@ export async function projectMadridTrains(
       lastFeedUnix: prevTracker?.lastFeedUnix ?? null,
       lastVertexIdx: minVertexIdx,
       lastLine: lineData.shortName,
+      jumpStreak: prevTracker?.jumpStreak ?? 0,
     });
   }
 
@@ -517,21 +519,23 @@ export async function projectMadridTrains(
           }
         }
 
-        // Regla > 500 m antes del snap: marcar como Posición aproximada
-        if (finalDistM > 500) {
-          finalMode = "approximated";
-        }
-
         const key = it.train.vehicleId || it.train.tripId;
         const tr = trackers.get(key);
         let jumpExceeds160Kmh = false;
+        let nextJumpStreak = 0;
         if (tr && tr.lastProjLat !== null && tr.lastProjLon !== null && tr.lastFeedUnix !== null) {
           const dtSec = Math.max(1, nowUnix - tr.lastFeedUnix);
           const jumpM = approxDistM(tr.lastProjLat, tr.lastProjLon, finalLat, finalLon);
           if (jumpM / dtSec > 44.44) {
             jumpExceeds160Kmh = true;
-            finalMode = "approximated";
+            nextJumpStreak = tr.jumpStreak + 1;
           }
+        }
+
+        // Regla de ruido: solo marcar «Posición aproximada» si distToTrackM > 500 m
+        // o si el salto > 160 km/h persiste >= 3 refrescos seguidos.
+        if (finalDistM > 500 || nextJumpStreak >= 3) {
+          finalMode = "approximated";
         }
 
         if (tr) {
@@ -539,6 +543,7 @@ export async function projectMadridTrains(
           tr.lastProjLat = finalLat;
           tr.lastProjLon = finalLon;
           tr.lastFeedUnix = nowUnix;
+          tr.jumpStreak = nextJumpStreak;
         }
 
         projected.push({

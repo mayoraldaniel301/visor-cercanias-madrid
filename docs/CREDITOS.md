@@ -6,9 +6,10 @@
 - **Horarios estáticos (GTFS), listado de estaciones y feeds en tiempo real (GTFS-RT):** Renfe / Adif — Datos abiertos de Renfe ([data.renfe.com](https://data.renfe.com) y `gtfsrt.renfe.com`).
   - **Licencia:** Creative Commons Atribución 4.0 Internacional (**CC BY 4.0**).
   - La atribución será visible de forma permanente en la interfaz principal, en el pie/acerca de y en los clips exportados.
+  - **Nota sobre «Posición aproximada» (Acerca de los datos):** El dato de Renfe llega por bloques y la posición puede variar.
 
 ## Cartografía y trazado de vías
-- **Mapa base vectorial y trazado de vías ferroviarias (`railway=rail`, `public/data/vias-madrid-render.geojson`):** © Colaboradores de OpenStreetMap ([openstreetmap.org/copyright](https://openstreetmap.org/copyright)), reutilizado desde `cercanias-sim` (ver `ORIGEN.md`), sin trazados rectos sintéticos entre estaciones.
+- **Mapa base vectorial y trazado de vías ferroviarias (`railway=rail`, `public/data/vias-madrid-render.geojson`):** © Colaboradores de OpenStreetMap ([openstreetmap.org/copyright](https://openstreetmap.org/copyright)), reutilizado desde `cercanias-sim` (ver `ORIGEN.md`), completado en el acceso subterráneo de Parla con los tramos reales de OSM `railway=rail, usage=branch, tunnel=yes` (ways `28067853` y `1409737235`), sin trazados rectos sintéticos.
   - **Licencia:** Open Database License (**ODbL 1.0**).
 - **Teselas vectoriales (PMTiles):** Protomaps / OpenStreetMap contributors.
 - **Ortofoto satélite (en caso de activarse como capa opcional):** Plan Nacional de Ortofotografía Aérea (PNOA) © Instituto Geográfico Nacional (**IGN**), bajo licencia **CC BY 4.0**.

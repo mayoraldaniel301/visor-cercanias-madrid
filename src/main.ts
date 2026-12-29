@@ -532,6 +532,10 @@ function renderVerLlegar(): string {
       ? projTrain?.estimatedLabel ??
         (liveTrain.currentStatus === "STOPPED_AT" ? "En estación" : "Posición estimada")
       : "◷ Horario, no en directo";
+  const approxHint =
+    !isSimMode() && projTrain?.positionMode === "approximated"
+      ? `<div class="sub" data-testid="approx-explain" style="margin-top:4px;">El dato de Renfe llega por bloques y la posición puede variar.</div>`
+      : "";
 
   const delaySec = liveTrain?.delaySec ?? dep?.delaySec ?? null;
   const delayMin = delaySec !== null && Math.abs(delaySec) <= 3600 ? Math.round(delaySec / 60) : null;
@@ -566,6 +570,7 @@ function renderVerLlegar(): string {
           ${delayInfo ? `<span class="${delayInfo.cls} tabular">${delayInfo.text}</span>` : `<span class="sub">Horario teórico</span>`}
           ${platform ? `<span class="tabular" style="font-weight:700">Vía ${platform}</span>` : `<span class="sub">Sin dato de vía</span>`}
         </div>
+        ${approxHint}
         ${
           liveTrain || isSimMode()
             ? `<div class="vl-progress">

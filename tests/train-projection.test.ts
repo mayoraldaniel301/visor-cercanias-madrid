@@ -217,8 +217,9 @@ describe("Fase 2c: proyección de trenes sobre la vía real", () => {
       nowUnix
     );
 
-    // Muestra 2 (19 s después) con salto de ~3 km (> 160 km/h)
-    const [jumped] = await projectMadridTrains(
+    // Muestra 2 (19 s después) con salto de ~3.8 km hasta Laguna (> 160 km/h): 1 solo salto ajusta sin marcar aproximada
+    const laguna = INDEX.stops["35608"];
+    const [jumped1] = await projectMadridTrains(
       [
         {
           tripId: c5.tripId,
@@ -231,7 +232,7 @@ describe("Fase 2c: proyección de trenes sobre la vía real", () => {
           platform: null,
           currentStatus: "IN_TRANSIT_TO",
           stopId: "18000",
-          position: { lat: atocha.lat - 0.015, lon: atocha.lon - 0.035 },
+          position: { lat: laguna.lat, lon: laguna.lon },
           vehicleTimestamp: nowUnix + 19,
           scheduleRelationship: "SCHEDULED",
           nextStopId: "18000",
@@ -248,8 +249,29 @@ describe("Fase 2c: proyección de trenes sobre la vía real", () => {
       nowUnix + 19
     );
 
-    expect(jumped.jumpExceeds160Kmh).toBe(true);
-    expect(jumped.positionMode).toBe("approximated");
-    expect(jumped.estimatedLabel).toBe("Posición aproximada");
+    expect(jumped1.jumpExceeds160Kmh).toBe(true);
+    expect(jumped1.positionMode).toBe("gps");
+
+    // 2.º y 3.er salto consecutivo (> 160 km/h) -> al 3.º sí marca Posición aproximada
+    await projectMadridTrains(
+      [{ ...jumped1, tripId: c5.tripId, vehicleId: "V-JUMP-1", routeId: c5.routeId, directionId: 0, position: { lat: atocha.lat, lon: atocha.lon }, vehicleTimestamp: nowUnix + 38, scheduleRelationship: "SCHEDULED", nextStopSkipped: false, delayDiscrepancy: false }],
+      INDEX,
+      trackIndex,
+      syncExecutor,
+      trackers,
+      nowUnix + 38
+    );
+    const [jumped3] = await projectMadridTrains(
+      [{ ...jumped1, tripId: c5.tripId, vehicleId: "V-JUMP-1", routeId: c5.routeId, directionId: 0, position: { lat: laguna.lat, lon: laguna.lon }, vehicleTimestamp: nowUnix + 57, scheduleRelationship: "SCHEDULED", nextStopSkipped: false, delayDiscrepancy: false }],
+      INDEX,
+      trackIndex,
+      syncExecutor,
+      trackers,
+      nowUnix + 57
+    );
+
+    expect(jumped3.jumpExceeds160Kmh).toBe(true);
+    expect(jumped3.positionMode).toBe("approximated");
+    expect(jumped3.estimatedLabel).toBe("Posición aproximada");
   });
 });

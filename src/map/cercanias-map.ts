@@ -606,6 +606,11 @@ export class CercaniasMapController {
             <strong>hacia ${escapePopupHtml(headsign)}</strong>
           </div>
           <div style="opacity:0.85;">${escapePopupHtml(estimatedLabel)}${inTunnel ? " · En túnel" : ""}</div>
+          ${
+            props.positionMode === "approximated"
+              ? `<div style="font-size:11px;opacity:0.82;margin-top:2px;">El dato de Renfe llega por bloques y la posición puede variar.</div>`
+              : ""
+          }
           <div style="opacity:0.85;margin-top:2px;">${escapePopupHtml(delayText)}${platform}</div>
           <button type="button" data-popup-ver-llegar="${escapePopupHtml(tripId)}" style="margin-top:6px;width:100%;padding:5px 8px;border:0;border-radius:6px;background:#0d9488;color:#fff;font-weight:600;cursor:pointer;">Ver llegar</button>
         </div>`;
