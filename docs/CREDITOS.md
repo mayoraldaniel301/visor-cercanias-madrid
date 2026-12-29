@@ -8,7 +8,7 @@
   - La atribución será visible de forma permanente en la interfaz principal, en el pie/acerca de y en los clips exportados.
 
 ## Cartografía y trazado de vías
-- **Mapa base vectorial y trazado de vías ferroviarias (`railway=rail`):** © Colaboradores de OpenStreetMap ([openstreetmap.org/copyright](https://www.openstreetmap.org/copyright)).
+- **Mapa base vectorial y trazado de vías ferroviarias (`railway=rail`, `public/data/vias-madrid-render.geojson`):** © Colaboradores de OpenStreetMap ([openstreetmap.org/copyright](https://openstreetmap.org/copyright)), reutilizado desde `cercanias-sim` (ver `ORIGEN.md`), sin trazados rectos sintéticos entre estaciones.
   - **Licencia:** Open Database License (**ODbL 1.0**).
 - **Teselas vectoriales (PMTiles):** Protomaps / OpenStreetMap contributors.
 - **Ortofoto satélite (en caso de activarse como capa opcional):** Plan Nacional de Ortofotografía Aérea (PNOA) © Instituto Geográfico Nacional (**IGN**), bajo licencia **CC BY 4.0**.
