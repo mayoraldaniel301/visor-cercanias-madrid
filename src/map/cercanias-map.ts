@@ -425,19 +425,17 @@ function buildMapStyle(
         type: "symbol",
         source: "trains",
         layout: {
-          "text-field": "▲",
-          "text-font": ["Noto Sans Bold"],
-          "text-size": ["interpolate", ["linear"], ["zoom"], 9, 8.5, 14, 11.5],
-          "text-rotate": ["get", "bearingDeg"],
-          "text-rotation-alignment": "map",
-          "text-allow-overlap": true,
-          "text-ignore-placement": true,
+          "icon-image": "train-arrow",
+          "icon-size": ["interpolate", ["linear"], ["zoom"], 9, 0.55, 14, 0.85],
+          "icon-rotate": ["get", "bearingDeg"],
+          "icon-rotation-alignment": "map",
+          "icon-allow-overlap": true,
+          "icon-ignore-placement": true,
         },
         paint: {
-          "text-color": "#ffffff",
-          "text-opacity": [
+          "icon-opacity": [
             "*",
-            ["case", ["get", "inTunnel"], 0.55, 1],
+            ["case", ["get", "inTunnel"], 0.6, 1],
             lineFilter
               ? ["case", ["==", ["get", "line"], lineFilter], 1, 0.25]
               : 1,
@@ -611,6 +609,7 @@ export class CercaniasMapController {
     });
 
     this.map.on("style.load", () => {
+      this.ensureTrainArrowIcon();
       this.flushTrainsGeoJson();
       if (this.pendingTrains) {
         const pending = this.pendingTrains;
@@ -624,6 +623,26 @@ export class CercaniasMapController {
     });
     this.resizeObs.observe(container);
     this.startAnimationLoop();
+  }
+
+  private ensureTrainArrowIcon(): void {
+    if (!this.map || this.map.hasImage("train-arrow")) return;
+    const size = 24;
+    const canvas = document.createElement("canvas");
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.moveTo(size / 2, 3);
+    ctx.lineTo(size - 4, size - 4);
+    ctx.lineTo(size / 2, size - 8);
+    ctx.lineTo(4, size - 4);
+    ctx.closePath();
+    ctx.fill();
+    const imgData = ctx.getImageData(0, 0, size, size);
+    this.map.addImage("train-arrow", imgData, { pixelRatio: 2 });
   }
 
   private getTrackIndex(): Promise<TrackLineIndex> {
