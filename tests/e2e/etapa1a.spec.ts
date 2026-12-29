@@ -143,4 +143,35 @@ test.describe("Etapa 1a E2E + Accesibilidad AA", () => {
     expect(status?.ready).toBe(true);
     expect(errors).toEqual([]);
   });
+
+  test("10. Fase 2c: trenes simulados (?sim=1) proyectados sobre la vía con túnel atenuado", async ({ page }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    await page.goto("/?sim=1");
+    await expect(page.getByTestId("feed-status")).toContainText("SIMULACIÓN");
+    await page.waitForFunction(
+      () => {
+        const p = (window as unknown as { __visorProjectedTrains?: { count?: number } })
+          .__visorProjectedTrains;
+        return Boolean(p && (p.count ?? 0) > 0);
+      },
+      { timeout: 12000 }
+    );
+    const stats = await page.evaluate(
+      () =>
+        (
+          window as unknown as {
+            __visorProjectedTrains?: {
+              count: number;
+              maxDistM: number;
+              inTunnelCount: number;
+              estimatedCount: number;
+            };
+          }
+        ).__visorProjectedTrains
+    );
+    expect(stats?.count).toBeGreaterThan(0);
+    expect(stats?.inTunnelCount).toBeGreaterThan(0);
+    expect(errors).toEqual([]);
+  });
 });

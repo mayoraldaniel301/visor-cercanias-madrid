@@ -2,8 +2,15 @@ import * as maplibregl from "maplibre-gl";
 import type { StyleSpecification } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { PMTiles, Protocol, type RangeResponse, type Source } from "pmtiles";
-import type { GtfsMadridIndex } from "../../shared/gtfs-core";
+import type { GtfsMadridIndex, MadridTrain } from "../../shared/gtfs-core";
 import { getGeoClient } from "./geo-client";
+import {
+  projectMadridTrains,
+  TrackLineIndex,
+  type ProjectedTrain,
+  type TrainTrackerState,
+  type ViasGeoJson,
+} from "./train-projector";
 
 let protocolRegistered = false;
 
@@ -160,6 +167,10 @@ function buildMapStyle(
       stations: {
         type: "geojson",
         data: stationsData,
+      },
+      trains: {
+        type: "geojson",
+        data: { type: "FeatureCollection", features: [] },
       },
     },
     layers: [
@@ -368,8 +379,97 @@ function buildMapStyle(
           "text-halo-width": 1.5,
         },
       },
+      {
+        id: "trains-halo",
+        type: "circle",
+        source: "trains",
+        paint: {
+          "circle-radius": ["interpolate", ["linear"], ["zoom"], 9, 8.5, 14, 14],
+          "circle-color": ["get", "color"],
+          "circle-opacity": [
+            "*",
+            ["case", ["get", "inTunnel"], 0.14, 0.28],
+            lineFilter
+              ? ["case", ["==", ["get", "line"], lineFilter], 1, 0.2]
+              : 1,
+          ],
+        },
+      },
+      {
+        id: "trains-marker",
+        type: "circle",
+        source: "trains",
+        paint: {
+          "circle-radius": ["interpolate", ["linear"], ["zoom"], 9, 5.8, 14, 9],
+          "circle-color": ["get", "color"],
+          "circle-stroke-color": "#ffffff",
+          "circle-stroke-width": 2,
+          "circle-opacity": [
+            "*",
+            ["case", ["get", "inTunnel"], 0.42, 1],
+            lineFilter
+              ? ["case", ["==", ["get", "line"], lineFilter], 1, 0.25]
+              : 1,
+          ],
+          "circle-stroke-opacity": [
+            "*",
+            ["case", ["get", "inTunnel"], 0.5, 1],
+            lineFilter
+              ? ["case", ["==", ["get", "line"], lineFilter], 1, 0.25]
+              : 1,
+          ],
+        },
+      },
+      {
+        id: "trains-direction",
+        type: "symbol",
+        source: "trains",
+        layout: {
+          "text-field": "▲",
+          "text-font": ["Noto Sans Bold"],
+          "text-size": ["interpolate", ["linear"], ["zoom"], 9, 8.5, 14, 11.5],
+          "text-rotate": ["get", "bearingDeg"],
+          "text-rotation-alignment": "map",
+          "text-allow-overlap": true,
+          "text-ignore-placement": true,
+        },
+        paint: {
+          "text-color": "#ffffff",
+          "text-opacity": [
+            "*",
+            ["case", ["get", "inTunnel"], 0.55, 1],
+            lineFilter
+              ? ["case", ["==", ["get", "line"], lineFilter], 1, 0.25]
+              : 1,
+          ],
+        },
+      },
     ],
   };
+}
+
+interface AnimatedTrain {
+  curLat: number;
+  curLon: number;
+  curBearing: number;
+  targetLat: number;
+  targetLon: number;
+  targetBearing: number;
+  lastUpdateMs: number;
+  meta: ProjectedTrain;
+}
+
+function lerpAngleDeg(a: number, b: number, t: number): number {
+  const diff = ((((b - a) % 360) + 540) % 360) - 180;
+  return (a + diff * t + 360) % 360;
+}
+
+function escapePopupHtml(str: string): string {
+  return str
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
 }
 
 export class CercaniasMapController {
@@ -380,6 +480,14 @@ export class CercaniasMapController {
   private currentStationId: string;
   private currentLineFilter: string | null;
   private onSelectStation: (stationId: string) => void;
+  private onSelectTrain?: (tripId: string) => void;
+  private trackIndexPromise: Promise<TrackLineIndex> | null = null;
+  private trackers = new Map<string, TrainTrackerState>();
+  private animTrains = new Map<string, AnimatedTrain>();
+  private rafId: number | null = null;
+  private lastFrameMs = 0;
+  private activePopup: maplibregl.Popup | null = null;
+  private pendingTrains: { trains: MadridTrain[]; nowUnix: number } | null = null;
 
   constructor(
     container: HTMLElement,
@@ -389,6 +497,7 @@ export class CercaniasMapController {
       stationId: string;
       lineFilter: string | null;
       onSelectStation: (stationId: string) => void;
+      onSelectTrain?: (tripId: string) => void;
     }
   ) {
     const origin = window.location.origin;
@@ -398,6 +507,7 @@ export class CercaniasMapController {
     this.currentStationId = opts.stationId;
     this.currentLineFilter = opts.lineFilter;
     this.onSelectStation = opts.onSelectStation;
+    this.onSelectTrain = opts.onSelectTrain;
 
     const stop = index.stops[opts.stationId] ?? { lat: 40.4065, lon: -3.6887 };
 
@@ -443,10 +553,230 @@ export class CercaniasMapController {
       if (this.map) this.map.getCanvas().style.cursor = "";
     });
 
+    this.map.on("click", "trains-marker", (e: maplibregl.MapLayerMouseEvent) => {
+      const feat = e.features?.[0];
+      const props = feat?.properties;
+      if (!props || !this.map) return;
+      const tripId = String(props.tripId ?? "");
+      const line = String(props.line ?? "");
+      const headsign = String(props.headsign ?? "");
+      const estimatedLabel = String(props.estimatedLabel ?? "Posición estimada");
+      const inTunnel = Boolean(props.inTunnel);
+      const delayMin =
+        typeof props.delaySec === "number" ? Math.round(props.delaySec / 60) : null;
+      const delayText =
+        delayMin === null
+          ? ""
+          : delayMin > 0
+            ? `+${delayMin} min`
+            : delayMin < 0
+              ? `${delayMin} min`
+              : "En hora";
+      const platform = props.platform ? ` · Vía ${escapePopupHtml(String(props.platform))}` : "";
+      const coords =
+        feat.geometry.type === "Point"
+          ? (feat.geometry.coordinates as [number, number])
+          : [e.lngLat.lng, e.lngLat.lat];
+
+      this.activePopup?.remove();
+      const html = `
+        <div style="font-family:system-ui,sans-serif;font-size:12px;line-height:1.4;min-width:170px;">
+          <div style="display:flex;align-items:center;gap:6px;margin-bottom:4px;">
+            <span style="background:${escapePopupHtml(String(props.color || "#0d9488"))};color:#fff;font-weight:700;padding:1px 6px;border-radius:6px;">${escapePopupHtml(line)}</span>
+            <strong>hacia ${escapePopupHtml(headsign)}</strong>
+          </div>
+          <div style="opacity:0.85;">${escapePopupHtml(estimatedLabel)}${inTunnel ? " · En túnel" : ""}</div>
+          <div style="opacity:0.85;margin-top:2px;">${escapePopupHtml(delayText)}${platform}</div>
+          <button type="button" data-popup-ver-llegar="${escapePopupHtml(tripId)}" style="margin-top:6px;width:100%;padding:5px 8px;border:0;border-radius:6px;background:#0d9488;color:#fff;font-weight:600;cursor:pointer;">Ver llegar</button>
+        </div>`;
+
+      this.activePopup = new maplibregl.Popup({ closeButton: true, offset: 12 })
+        .setLngLat(coords as [number, number])
+        .setHTML(html)
+        .addTo(this.map);
+
+      const el = this.activePopup.getElement();
+      const btn = el?.querySelector<HTMLButtonElement>("[data-popup-ver-llegar]");
+      btn?.addEventListener("click", () => {
+        this.activePopup?.remove();
+        this.onSelectTrain?.(tripId);
+      });
+    });
+
+    this.map.on("mouseenter", "trains-marker", () => {
+      if (this.map) this.map.getCanvas().style.cursor = "pointer";
+    });
+    this.map.on("mouseleave", "trains-marker", () => {
+      if (this.map) this.map.getCanvas().style.cursor = "";
+    });
+
+    this.map.on("style.load", () => {
+      this.flushTrainsGeoJson();
+      if (this.pendingTrains) {
+        const pending = this.pendingTrains;
+        this.pendingTrains = null;
+        void this.setTrains(pending.trains, pending.nowUnix);
+      }
+    });
+
     this.resizeObs = new ResizeObserver(() => {
       this.map?.resize();
     });
     this.resizeObs.observe(container);
+    this.startAnimationLoop();
+  }
+
+  private getTrackIndex(): Promise<TrackLineIndex> {
+    if (!this.trackIndexPromise) {
+      this.trackIndexPromise = fetch(`${window.location.origin}/data/vias-madrid-render.geojson`)
+        .then((r) => r.json() as Promise<ViasGeoJson>)
+        .then((geo) => new TrackLineIndex(geo));
+    }
+    return this.trackIndexPromise;
+  }
+
+  async setTrains(trains: MadridTrain[], nowUnix: number): Promise<void> {
+    if (!this.map) return;
+    if (!this.map.isStyleLoaded()) {
+      this.pendingTrains = { trains, nowUnix };
+    }
+    try {
+      const trackIndex = await this.getTrackIndex();
+      const projected = await projectMadridTrains(
+        trains,
+        this.index,
+        trackIndex,
+        getGeoClient(),
+        this.trackers,
+        nowUnix
+      );
+      const nowMs = performance.now();
+      const seen = new Set<string>();
+      for (const p of projected) {
+        seen.add(p.tripId);
+        const existing = this.animTrains.get(p.tripId);
+        if (existing) {
+          existing.targetLat = p.lat;
+          existing.targetLon = p.lon;
+          existing.targetBearing = p.bearingDeg;
+          existing.lastUpdateMs = nowMs;
+          existing.meta = p;
+        } else {
+          this.animTrains.set(p.tripId, {
+            curLat: p.lat,
+            curLon: p.lon,
+            curBearing: p.bearingDeg,
+            targetLat: p.lat,
+            targetLon: p.lon,
+            targetBearing: p.bearingDeg,
+            lastUpdateMs: nowMs,
+            meta: p,
+          });
+        }
+      }
+      for (const key of this.animTrains.keys()) {
+        if (!seen.has(key)) this.animTrains.delete(key);
+      }
+
+      const maxDistM = projected.reduce((m, p) => Math.max(m, p.distToTrackM), 0);
+      (window as unknown as Record<string, unknown>).__visorProjectedTrains = {
+        count: projected.length,
+        maxDistM: Number(maxDistM.toFixed(2)),
+        inTunnelCount: projected.filter((p) => p.inTunnel).length,
+        estimatedCount: projected.filter((p) => p.positionMode === "estimated").length,
+      };
+      this.flushTrainsGeoJson();
+    } catch {
+      // Si falla la proyección en segundo plano, no bloquear el mapa
+    }
+  }
+
+  private flushTrainsGeoJson(): void {
+    if (!this.map || !this.map.isStyleLoaded()) return;
+    const src = this.map.getSource("trains") as maplibregl.GeoJSONSource | undefined;
+    if (!src) return;
+    const features: GeoJSON.Feature<GeoJSON.Point>[] = [];
+    for (const t of this.animTrains.values()) {
+      features.push({
+        type: "Feature",
+        geometry: {
+          type: "Point",
+          coordinates: [t.curLon, t.curLat],
+        },
+        properties: {
+          tripId: t.meta.tripId,
+          line: t.meta.line,
+          color: t.meta.color,
+          headsign: t.meta.headsign,
+          platform: t.meta.platform,
+          delaySec: t.meta.delaySec,
+          estimatedLabel: t.meta.estimatedLabel,
+          positionMode: t.meta.positionMode,
+          inTunnel: t.meta.inTunnel,
+          bearingDeg: t.curBearing,
+        },
+      });
+    }
+    src.setData({ type: "FeatureCollection", features });
+  }
+
+  private startAnimationLoop(): void {
+    const reducedMotion =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    this.lastFrameMs = performance.now();
+
+    const tick = (nowMs: number) => {
+      const dt = Math.min(0.1, Math.max(0, (nowMs - this.lastFrameMs) / 1000));
+      this.lastFrameMs = nowMs;
+
+      if (this.animTrains.size > 0 && !reducedMotion) {
+        let dirty = false;
+        const alpha = 1 - Math.exp(-dt * 5.5);
+        for (const t of this.animTrains.values()) {
+          // Avance suave estimado entre actualizaciones (máx. 20 s)
+          const ageSec = (nowMs - t.lastUpdateMs) / 1000;
+          if (t.meta.speedMps > 0 && ageSec > 0.8 && ageSec < 20) {
+            const stepM = t.meta.speedMps * dt * 0.35;
+            const rad = (t.targetBearing * Math.PI) / 180;
+            const dLat = (stepM * Math.cos(rad)) / 6_371_000 * (180 / Math.PI);
+            const dLon =
+              ((stepM * Math.sin(rad)) /
+                (6_371_000 * Math.cos((t.targetLat * Math.PI) / 180))) *
+              (180 / Math.PI);
+            t.targetLat += dLat;
+            t.targetLon += dLon;
+          }
+
+          const dLat = t.targetLat - t.curLat;
+          const dLon = t.targetLon - t.curLon;
+          if (Math.abs(dLat) > 1e-7 || Math.abs(dLon) > 1e-7) {
+            t.curLat += dLat * alpha;
+            t.curLon += dLon * alpha;
+            t.curBearing = lerpAngleDeg(t.curBearing, t.targetBearing, alpha);
+            dirty = true;
+          }
+        }
+        if (dirty) {
+          this.flushTrainsGeoJson();
+        }
+      } else if (reducedMotion && this.animTrains.size > 0) {
+        let dirty = false;
+        for (const t of this.animTrains.values()) {
+          if (t.curLat !== t.targetLat || t.curLon !== t.targetLon) {
+            t.curLat = t.targetLat;
+            t.curLon = t.targetLon;
+            t.curBearing = t.targetBearing;
+            dirty = true;
+          }
+        }
+        if (dirty) this.flushTrainsGeoJson();
+      }
+
+      this.rafId = requestAnimationFrame(tick);
+    };
+
+    this.rafId = requestAnimationFrame(tick);
   }
 
   update(opts: { theme: "light" | "dark"; stationId: string; lineFilter: string | null }): void {
@@ -501,6 +831,11 @@ export class CercaniasMapController {
   }
 
   destroy(): void {
+    if (this.rafId !== null) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
+    this.activePopup?.remove();
     this.resizeObs?.disconnect();
     this.map?.remove();
     this.map = null;

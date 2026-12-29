@@ -16,11 +16,36 @@ import {
 const wasmBytes = readFileSync(
   resolve(process.cwd(), "src/wasm/track_geo_bg.wasm")
 );
+const tInit0 = performance.now();
 initSync({ module: wasmBytes });
+const wasmInitMs = performance.now() - tInit0;
+
+function loadRealC7Polyline(): Array<[number, number]> {
+  const raw = readFileSync(
+    resolve(process.cwd(), "public/data/vias-madrid-render.geojson"),
+    "utf8"
+  );
+  const geo = JSON.parse(raw) as {
+    features: Array<{
+      properties: { shortName?: string };
+      geometry: { type: string; coordinates: Array<[number, number]> };
+    }>;
+  };
+  const pts: Array<[number, number]> = [];
+  for (const f of geo.features) {
+    if (f.properties.shortName !== "C7" || f.geometry.type !== "LineString") continue;
+    for (const [lon, lat] of f.geometry.coordinates) {
+      const prev = pts[pts.length - 1];
+      if (!prev || prev[0] !== lat || prev[1] !== lon) {
+        pts.push([lat, lon]);
+      }
+    }
+  }
+  return pts;
+}
 
 describe("Motor Rust/WASM track-geo", () => {
   it("proyección secuencial monótona evita el salto de rama en lazo sintético (C7)", () => {
-    // Lazo cerrado que pasa por (40.4200, -3.7000) a la ida (vértice 1) y a la vuelta (vértice 5)
     const loop = encodePolylineLatLon([
       [40.415, -3.7],
       [40.42, -3.7],
@@ -40,11 +65,35 @@ describe("Motor Rust/WASM track-geo", () => {
     expect(results[0].distM).toBeLessThanOrEqual(25);
   });
 
+  it("proyección secuencial monótona sobre la geometría REAL de C7 (<= 25 m, sin salto de rama)", () => {
+    const c7Coords = loadRealC7Polyline();
+    expect(c7Coords.length).toBeGreaterThan(200);
+    const poly = encodePolylineLatLon(c7Coords);
+
+    // Muestreamos 20 puntos avanzando secuencialmente por el trazado real de C7
+    // con una perturbación lateral de ~10 m (0.00009 grados)
+    const sampleIndices = Array.from({ length: 20 }, (_, i) =>
+      Math.min(c7Coords.length - 2, Math.floor((i * (c7Coords.length - 2)) / 19))
+    );
+
+    let minVertexIdx = 0;
+    for (const idx of sampleIndices) {
+      const [lat, lon] = c7Coords[idx];
+      const q = encodeProjectionQueries([
+        { lat: lat + 0.00009, lon: lon + 0.00009, minVertexIdx },
+      ]);
+      const [res] = parseProjectBatchOutput(project_batch_f64(poly, q));
+      expect(res.distM).toBeLessThanOrEqual(25);
+      expect(res.vertexIdx).toBeGreaterThanOrEqual(minVertexIdx);
+      minVertexIdx = res.vertexIdx;
+    }
+  });
+
   it("interpola a una distancia dada sobre la polilínea con rumbo coherente", () => {
     const line = encodePolylineLatLon([
       [40.4, -3.7],
-      [40.41, -3.7], // ~1112 m al norte
-      [40.41, -3.688], // ~1017 m al este
+      [40.41, -3.7],
+      [40.41, -3.688],
     ]);
     const raw = interpolate_at_distance(line, 556);
     const parsed = parseInterpolationOutput(raw);
@@ -54,7 +103,7 @@ describe("Motor Rust/WASM track-geo", () => {
     expect(parsed!.bearingDeg).toBeCloseTo(0, 0);
   });
 
-  it("mide el tiempo de proyección para 80 trenes sobre polilínea de 500 vértices", () => {
+  it("mide por separado init WASM y media de 100 ejecuciones calientes (< 5 ms para 80 trenes x 500 vértices)", () => {
     const coords: Array<[number, number]> = [];
     for (let i = 0; i < 500; i++) {
       coords.push([40.3 + i * 0.0004, -3.75 + Math.sin(i * 0.05) * 0.01]);
@@ -70,15 +119,28 @@ describe("Motor Rust/WASM track-geo", () => {
     });
     const queries = encodeProjectionQueries(queriesInput);
 
-    const t0 = performance.now();
-    const out = parseProjectBatchOutput(project_batch_f64(poly, queries));
-    const elapsedMs = performance.now() - t0;
+    // Calentamiento (JIT / Wasm tier-up)
+    for (let w = 0; w < 5; w++) {
+      project_batch_f64(poly, queries);
+    }
 
+    const runs = 100;
+    const t0 = performance.now();
+    let lastRaw: Float64Array = new Float64Array(0);
+    for (let r = 0; r < runs; r++) {
+      lastRaw = project_batch_f64(poly, queries);
+    }
+    const totalMs = performance.now() - t0;
+    const meanMs = totalMs / runs;
+
+    const out = parseProjectBatchOutput(lastRaw);
     expect(out).toHaveLength(80);
     for (const r of out) {
       expect(r.distM).toBeLessThanOrEqual(25);
     }
-    expect(elapsedMs).toBeLessThan(50);
-    console.info(`[WASM benchmark] 80 trenes x 500 vértices: ${elapsedMs.toFixed(3)} ms`);
+    expect(meanMs).toBeLessThan(5);
+    console.info(
+      `[WASM benchmark] init=${wasmInitMs.toFixed(3)} ms | warm_mean_100=${meanMs.toFixed(4)} ms (80 trenes x 500 vértices)`
+    );
   });
 });

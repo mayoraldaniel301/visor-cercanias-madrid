@@ -179,7 +179,92 @@ function recomputeDepartures(): void {
   });
 }
 
+function buildSimulatedFeed(nowUnix: number): LiveFeedResponse {
+  // Generador de muestra de prueba (?sim=1) para capturas fuera de hora de servicio
+  const wantLines = new Set(["C1", "C2", "C3", "C4a", "C4b", "C5", "C7", "C10"]);
+  const picked = new Set<string>();
+  const trains: LiveFeedResponse["trains"] = [];
+
+  for (const [tripId, compact] of Object.entries(INDEX.trips)) {
+    const [routeIdx, , patternIdx, , headsignIdx, directionId] = compact;
+    const route = INDEX.routes[routeIdx];
+    if (!route || !wantLines.has(route.shortName)) continue;
+    const key = `${route.shortName}-${directionId}`;
+    if (picked.has(key)) continue;
+    const pattern = INDEX.patterns[patternIdx];
+    if (!pattern || pattern.stops.length < 4) continue;
+
+    picked.add(key);
+    // Colocamos algunos trenes en túnel (Sol 18101 / Recoletos 18001 / Nuevos Ministerios 18002)
+    const tunnelIdx = pattern.stops.findIndex((s) => s === "18101" || s === "18001" || s === "18002");
+    const stopIdx =
+      tunnelIdx >= 1 && trains.length % 3 === 0
+        ? tunnelIdx
+        : Math.min(pattern.stops.length - 1, Math.max(1, Math.floor(pattern.stops.length / 2)));
+    const stopId = pattern.stops[stopIdx];
+    const stop = INDEX.stops[stopId];
+    if (!stop) continue;
+
+    const status =
+      trains.length % 4 === 0
+        ? "STOPPED_AT"
+        : trains.length % 4 === 1
+          ? "INCOMING_AT"
+          : "IN_TRANSIT_TO";
+
+    trains.push({
+      tripId,
+      vehicleId: `SIM-${route.shortName}-${trains.length + 1}`,
+      line: route.shortName,
+      routeId: route.id,
+      color: lineColors(route.shortName, route.color).bg,
+      headsign: INDEX.headsigns[headsignIdx] ?? route.longName,
+      directionId,
+      platform: status === "STOPPED_AT" ? String((trains.length % 8) + 1) : null,
+      currentStatus: status,
+      stopId,
+      position: { lat: stop.lat, lon: stop.lon },
+      vehicleTimestamp: nowUnix,
+      scheduleRelationship: "SCHEDULED",
+      nextStopId: stopId,
+      nextArrivalUnix: nowUnix + (status === "STOPPED_AT" ? 20 : 95),
+      nextStopSkipped: false,
+      delaySec: trains.length % 3 === 0 ? 180 : 0,
+      delayDiscrepancy: false,
+    });
+    if (trains.length >= 14) break;
+  }
+
+  return {
+    status: "live",
+    degradedReason: "sim",
+    feedTimestamp: nowUnix,
+    fetchedAt: nowUnix,
+    ageSec: 0,
+    trains,
+    alerts: [],
+    meta: {
+      nationalVehicles: trains.length,
+      madridVehicles: trains.length,
+      rejectedOtherNucleos: 0,
+      discrepancyCount: 0,
+      discrepancies: [],
+    },
+  };
+}
+
 async function refreshLiveFeed(force = false): Promise<void> {
+  const simMode = new URLSearchParams(window.location.search).get("sim") === "1";
+  if (simMode) {
+    const nowUnix = Math.floor(Date.now() / 1000);
+    state.loading = false;
+    state.offline = false;
+    state.liveFeed = buildSimulatedFeed(nowUnix);
+    recomputeDepartures();
+    render();
+    void mapController?.setTrains(state.liveFeed.trains, nowUnix);
+    return;
+  }
   if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
   const nowMs = Date.now();
   if (!force && lastFetchMs > 0 && nowMs - lastFetchMs < MIN_POLL_INTERVAL_MS) return;
@@ -234,6 +319,12 @@ async function refreshLiveFeed(force = false): Promise<void> {
   state.loading = false;
   recomputeDepartures();
   render();
+  if (state.liveFeed) {
+    void mapController?.setTrains(
+      state.liveFeed.trains,
+      state.liveFeed.feedTimestamp ?? Math.floor(Date.now() / 1000)
+    );
+  }
 }
 
 function formatDelayInfo(dep: StationDeparture): { cls: string; text: string } | null {
@@ -264,6 +355,12 @@ function renderStatusPill(): string {
     </div>`;
   }
   const live = state.liveFeed;
+  if (live?.degradedReason === "sim") {
+    return `<div class="status-pill" data-testid="feed-status" aria-live="polite">
+      <span class="status-icon degraded" aria-hidden="true">◈</span>
+      <span class="tabular">SIMULACIÓN · Datos de prueba (hora de servicio)</span>
+    </div>`;
+  }
   const isLive = live?.status === "live" && !state.offline;
   const lastTimeStr = live?.feedTimestamp ? formatClock(live.feedTimestamp) : "—";
   if (isLive) {
@@ -485,7 +582,22 @@ function ensureShell(root: HTMLElement): {
           recomputeDepartures();
           render();
         },
+        onSelectTrain: (tripId) => {
+          if (INDEX.trips[tripId]) {
+            state.selectedTrainId = tripId;
+            state.view = "ver-llegar";
+            state.vlTab = "mapa";
+            syncUrl();
+            render();
+          }
+        },
       });
+      if (state.liveFeed) {
+        void mapController.setTrains(
+          state.liveFeed.trains,
+          state.liveFeed.feedTimestamp ?? Math.floor(Date.now() / 1000)
+        );
+      }
     });
   }
   return { shell, leftCol, vlHost };
