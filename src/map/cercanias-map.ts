@@ -1,15 +1,45 @@
 import * as maplibregl from "maplibre-gl";
 import type { StyleSpecification } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
-import { Protocol } from "pmtiles";
+import { PMTiles, Protocol, type RangeResponse, type Source } from "pmtiles";
 import type { GtfsMadridIndex } from "../../shared/gtfs-core";
 
 let protocolRegistered = false;
 
-function ensurePmtilesProtocol(): void {
+class RangeFallbackSource implements Source {
+  private fullBufferPromise: Promise<ArrayBuffer> | null = null;
+  constructor(private url: string) {}
+
+  getKey(): string {
+    return this.url;
+  }
+
+  async getBytes(offset: number, length: number, signal?: AbortSignal): Promise<RangeResponse> {
+    if (this.fullBufferPromise) {
+      const buf = await this.fullBufferPromise;
+      return { data: buf.slice(offset, offset + length) };
+    }
+    const res = await fetch(this.url, {
+      headers: { Range: `bytes=${offset}-${offset + length - 1}` },
+      signal,
+    });
+    if (res.status === 206) {
+      return { data: await res.arrayBuffer(), etag: res.headers.get("ETag") ?? undefined };
+    }
+    if (res.status === 200) {
+      this.fullBufferPromise = res.arrayBuffer();
+      const buf = await this.fullBufferPromise;
+      return { data: buf.slice(offset, offset + length), etag: res.headers.get("ETag") ?? undefined };
+    }
+    throw new Error(`HTTP ${res.status} al cargar PMTiles`);
+  }
+}
+
+function ensurePmtilesProtocol(pmtilesUrl: string): void {
   if (protocolRegistered) return;
   maplibregl.setWorkerUrl("/maplibre-gl-worker.mjs");
   const protocol = new Protocol();
+  protocol.add(new PMTiles(new RangeFallbackSource(pmtilesUrl)));
   maplibregl.addProtocol("pmtiles", protocol.tile);
   protocolRegistered = true;
 }
@@ -218,7 +248,8 @@ export class CercaniasMapController {
       onSelectStation: (stationId: string) => void;
     }
   ) {
-    ensurePmtilesProtocol();
+    const origin = window.location.origin;
+    ensurePmtilesProtocol(`${origin}/data/madrid.pmtiles`);
     this.stationsData = buildStationsGeoJson(index);
     this.currentTheme = opts.theme;
     this.currentStationId = opts.stationId;
@@ -226,7 +257,6 @@ export class CercaniasMapController {
     this.onSelectStation = opts.onSelectStation;
 
     const stop = index.stops[opts.stationId] ?? { lat: 40.4065, lon: -3.6887 };
-    const origin = window.location.origin;
 
     this.map = new maplibregl.Map({
       container,
