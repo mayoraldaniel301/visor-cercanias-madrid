@@ -584,3 +584,48 @@ export function getStationDepartures(
   results.sort((a, b) => a.expectedUnix - b.expectedUnix);
   return results.slice(0, limit);
 }
+
+/**
+ * Busca la próxima salida programada (hasta 12 h adelante, incluyendo el día siguiente)
+ * para mostrarla en el estado vacío nocturno.
+ */
+export function getNextScheduledDeparture(
+  index: GtfsMadridIndex,
+  stationId: string,
+  nowUnixSec: number,
+  lineFilter?: string
+): { line: string; color: string; headsign: string; scheduledUnix: number } | null {
+  const filterNorm = lineFilter?.trim().toUpperCase();
+  let best: { line: string; color: string; headsign: string; scheduledUnix: number } | null = null;
+
+  for (const dayOffset of [0, 1]) {
+    const refParts = getMadridDateParts(nowUnixSec + dayOffset * 86400);
+    for (const compactTrip of Object.values(index.trips)) {
+      const [routeIdx, serviceIdx, patternIdx, startSec, headsignIdx] = compactTrip;
+      const route = index.routes[routeIdx];
+      if (filterNorm && route.shortName.toUpperCase() !== filterNorm) continue;
+      const pattern = index.patterns[patternIdx];
+      const targetIdx = pattern.stops.indexOf(stationId);
+      if (targetIdx < 0) continue;
+      const service = index.services[serviceIdx];
+      if (!service || !isServiceActiveOnDate(service, refParts.yyyymmdd, refParts.weekdayBit)) continue;
+
+      const scheduledUnix = scheduledUnixFromServiceDate(
+        refParts.yyyymmdd,
+        startSec + pattern.offsets[targetIdx]
+      );
+      if (scheduledUnix <= nowUnixSec) continue;
+      if (!best || scheduledUnix < best.scheduledUnix) {
+        best = {
+          line: route.shortName,
+          color: route.color,
+          headsign: index.headsigns[headsignIdx] ?? route.longName,
+          scheduledUnix,
+        };
+      }
+    }
+    if (best) break;
+  }
+
+  return best;
+}

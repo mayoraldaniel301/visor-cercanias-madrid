@@ -1,5 +1,6 @@
 import gtfsRaw from "../shared/gtfs-madrid.json";
 import {
+  getNextScheduledDeparture,
   getStationDepartures,
   type GtfsMadridIndex,
   type LiveFeedResponse,
@@ -7,7 +8,7 @@ import {
 } from "../shared/gtfs-core";
 import { buildSearchCatalog, findNearestStations, searchCatalog } from "./search";
 import { buildShareableUrl, parseUrlParams } from "./url-state";
-import { CercaniasMapController } from "./map/cercanias-map";
+import type { CercaniasMapController } from "./map/cercanias-map";
 import "./style.css";
 
 const INDEX = gtfsRaw as unknown as GtfsMadridIndex;
@@ -42,6 +43,7 @@ let mapController: CercaniasMapController | null = null;
 type ThemeMode = "light" | "dark";
 type ViewMode = "main" | "ver-llegar";
 type VlTab = "mapa" | "paradas" | "detalle";
+type SheetSnap = "collapsed" | "half" | "expanded";
 
 interface AppState {
   stationId: string;
@@ -49,6 +51,7 @@ interface AppState {
   selectedTrainId: string | null;
   view: ViewMode;
   vlTab: VlTab;
+  sheetSnap: SheetSnap;
   debug: boolean;
   theme: ThemeMode;
   loading: boolean;
@@ -121,6 +124,7 @@ const state: AppState = {
   selectedTrainId: initialParams.tren,
   view: initialSp.get("vista") === "ver-llegar" && initialParams.tren ? "ver-llegar" : "main",
   vlTab: "mapa",
+  sheetSnap: "half",
   debug: initialParams.debug,
   theme: resolveInitialTheme(),
   loading: true,
@@ -457,14 +461,10 @@ function ensureShell(root: HTMLElement): {
   if (!shell || !leftCol || !vlHost) {
     root.innerHTML = `
       <div id="main-shell" class="app-shell">
-        <div id="left-col" class="left-col"></div>
         <aside class="map-stage" aria-label="Mapa real de la red de Cercanías Madrid">
           <div id="map-container" data-testid="map-container"></div>
         </aside>
-        <footer class="legal">
-          App independiente, sin relación con Renfe ni Adif · Datos abiertos Renfe (CC BY 4.0) ·
-          Cartografía © OpenStreetMap contributors (ODbL) · Privacidad: sin cuentas ni seguimiento.
-        </footer>
+        <div id="left-col" class="left-col"></div>
       </div>
       <div id="vl-host"></div>
     `;
@@ -472,17 +472,20 @@ function ensureShell(root: HTMLElement): {
     leftCol = document.getElementById("left-col")!;
     vlHost = document.getElementById("vl-host")!;
     const mapContainer = document.getElementById("map-container")!;
-    mapController = new CercaniasMapController(mapContainer, INDEX, {
-      theme: state.theme,
-      stationId: state.stationId,
-      lineFilter: state.lineFilter,
-      onSelectStation: (stationId) => {
-        state.stationId = stationId;
-        state.lineFilter = null;
-        syncUrl();
-        recomputeDepartures();
-        render();
-      },
+    // Carga diferida de MapLibre + PMTiles para mantener el bundle inicial ligero
+    void import("./map/cercanias-map").then(({ CercaniasMapController: MapCtrl }) => {
+      mapController = new MapCtrl(mapContainer, INDEX, {
+        theme: state.theme,
+        stationId: state.stationId,
+        lineFilter: state.lineFilter,
+        onSelectStation: (stationId) => {
+          state.stationId = stationId;
+          state.lineFilter = null;
+          syncUrl();
+          recomputeDepartures();
+          render();
+        },
+      });
     });
   }
   return { shell, leftCol, vlHost };
@@ -609,8 +612,10 @@ function render(): void {
           }
         </div>
 
-        <section class="sheet">
-          <div class="handle"></div>
+        <section id="bottom-sheet" class="sheet" data-snap="${state.sheetSnap}">
+          <button id="sheet-drag-zone" class="sheet-drag-zone" type="button" aria-label="Deslizar o pulsar para cambiar altura de salidas">
+            <span class="handle"></span>
+          </button>
           <div class="station-header">
             <div>
               <h2 data-testid="station-title">${stop?.name ?? state.stationId}</h2>
@@ -640,10 +645,24 @@ function render(): void {
               state.loading
                 ? `<div class="skeleton-card"></div><div class="skeleton-card"></div><div class="skeleton-card"></div>`
                 : state.departures.length === 0
-                  ? `<div class="empty-state">
-                      <div>Sin salidas previstas en las próximas 2 horas para este filtro.</div>
-                      ${state.lineFilter ? `<button id="btn-clear-line" class="btn" type="button">Ver todas las líneas</button>` : ""}
-                    </div>`
+                  ? (() => {
+                      const nextDep = getNextScheduledDeparture(
+                        INDEX,
+                        state.stationId,
+                        Math.floor(Date.now() / 1000),
+                        state.lineFilter ?? undefined
+                      );
+                      const nextLc = nextDep ? lineColors(nextDep.line, nextDep.color) : null;
+                      return `<div class="empty-state">
+                        <div>Sin salidas previstas en las próximas 2 horas.</div>
+                        ${
+                          nextDep && nextLc
+                            ? `<div class="sub">Próxima salida del día: <span class="line-badge" style="background:${nextLc.bg};color:${nextLc.fg};margin:0 4px">${nextDep.line}</span> hacia <strong>${nextDep.headsign}</strong> a las <strong class="tabular">${formatHm(nextDep.scheduledUnix)}</strong></div>`
+                            : ""
+                        }
+                        ${state.lineFilter ? `<button id="btn-clear-line" class="btn" type="button">Ver todas las líneas</button>` : ""}
+                      </div>`;
+                    })()
                   : state.departures
                       .map((dep) => {
                         const badge = sourceBadge(dep);
@@ -697,8 +716,45 @@ function render(): void {
                 )}</pre>`
               : ""
           }
+          <footer class="legal">
+            App independiente, sin relación con Renfe ni Adif · Datos abiertos Renfe (CC BY 4.0) ·
+            Cartografía © OpenStreetMap contributors (ODbL) · Privacidad: sin cuentas ni seguimiento.
+          </footer>
         </section>
   `;
+
+  // Hoja inferior arrastrable y con tap para ciclar (collapsed -> half -> expanded)
+  const dragZone = document.getElementById("sheet-drag-zone");
+  const sheetEl = document.getElementById("bottom-sheet");
+  let dragStartY = 0;
+  let dragged = false;
+  dragZone?.addEventListener("pointerdown", (e) => {
+    dragStartY = e.clientY;
+    dragged = false;
+    dragZone.setPointerCapture(e.pointerId);
+  });
+  dragZone?.addEventListener("pointermove", (e) => {
+    if (dragStartY === 0) return;
+    const dy = e.clientY - dragStartY;
+    if (Math.abs(dy) > 24) {
+      dragged = true;
+      state.sheetSnap = dy < 0 ? "expanded" : state.sheetSnap === "expanded" ? "half" : "collapsed";
+      sheetEl?.setAttribute("data-snap", state.sheetSnap);
+      dragStartY = 0;
+    }
+  });
+  dragZone?.addEventListener("pointerup", () => {
+    if (!dragged && dragStartY !== 0) {
+      state.sheetSnap =
+        state.sheetSnap === "half"
+          ? "expanded"
+          : state.sheetSnap === "expanded"
+            ? "collapsed"
+            : "half";
+      sheetEl?.setAttribute("data-snap", state.sheetSnap);
+    }
+    dragStartY = 0;
+  });
 
   document.getElementById("btn-theme")?.addEventListener("click", () => {
     state.theme = state.theme === "dark" ? "light" : "dark";

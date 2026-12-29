@@ -5,6 +5,7 @@ import gtfsRaw from "../shared/gtfs-madrid.json";
 import {
   buildMadridLiveFeed,
   computeDelayWithValidation,
+  getNextScheduledDeparture,
   getStationDepartures,
   parsePlatformLabel,
   scheduledUnixFromServiceDate,
@@ -196,6 +197,13 @@ describe("Cálculo de retraso: regla principal y validación cruzada", () => {
       referenceUnix: refMadrugada,
     });
     expect(res.delaySec).toBeNull();
+  });
+
+  it("encuentra la próxima salida del día cuando no hay trenes en las próximas 2 horas", () => {
+    const madrugada = Math.floor(Date.parse("2026-12-29T01:10:00+01:00") / 1000);
+    const next = getNextScheduledDeparture(INDEX, "18000", madrugada);
+    expect(next).not.toBeNull();
+    expect(next!.scheduledUnix).toBeGreaterThan(madrugada);
   });
 
   it("propaga retraso a paradas siguientes y contempla CANCELED y SKIPPED", () => {
