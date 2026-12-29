@@ -11,6 +11,7 @@
 ## Cartografía y trazado de vías
 - **Mapa base vectorial y trazado de vías ferroviarias (`railway=rail`, `public/data/vias-madrid-render.geojson`):** © Colaboradores de OpenStreetMap ([openstreetmap.org/copyright](https://openstreetmap.org/copyright)), reutilizado desde `cercanias-sim` (ver `ORIGEN.md`), completado en el acceso subterráneo de Parla con los tramos reales de OSM `railway=rail, usage=branch, tunnel=yes` (ways `28067853` y `1409737235`), sin trazados rectos sintéticos.
   - **Licencia:** Open Database License (**ODbL 1.0**).
+  - **Limitaciones conocidas del extracto OSM actual:** `Fuente de la Mora` (`C2`) queda a `~2,2 km` y `Pirámides`, `Delicias` y `Méndez Álvaro` (`C7`) quedan a `316–1.824 m` del trazado OSM incluido (sin líneas rectas sintéticas; los trenes en esos tramos se muestran como «Posición aproximada» cuando superan `500 m`).
 - **Teselas vectoriales (PMTiles):** Protomaps / OpenStreetMap contributors.
 - **Ortofoto satélite (en caso de activarse como capa opcional):** Plan Nacional de Ortofotografía Aérea (PNOA) © Instituto Geográfico Nacional (**IGN**), bajo licencia **CC BY 4.0**.
 
