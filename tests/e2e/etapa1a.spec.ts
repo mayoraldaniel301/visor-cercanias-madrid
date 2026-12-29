@@ -112,7 +112,12 @@ test.describe("Etapa 1a E2E + Accesibilidad AA", () => {
     await expect(page.locator(".vl-list-panel")).toContainText("ID de viaje");
   });
 
-  test("8. Fase 2a: mapa MapLibre + PMTiles renderiza canvas visible", async ({ page }) => {
+  test("8. Fase 2a: mapa MapLibre + PMTiles renderiza canvas visible sin errores", async ({ page }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    page.on("console", (m) => {
+      if (m.type() === "error" && !m.text().includes("Failed to fetch")) errors.push(m.text());
+    });
     await page.route("**/api/live", (route) => route.fulfill({ json: MOCK_LIVE_OK }));
     await page.goto("/");
     const canvas = page.locator("canvas.maplibregl-canvas");
@@ -120,5 +125,6 @@ test.describe("Etapa 1a E2E + Accesibilidad AA", () => {
     const box = await canvas.boundingBox();
     expect(box?.width).toBeGreaterThan(100);
     expect(box?.height).toBeGreaterThan(100);
+    expect(errors).toEqual([]);
   });
 });

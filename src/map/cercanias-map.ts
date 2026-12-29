@@ -8,6 +8,7 @@ let protocolRegistered = false;
 
 function ensurePmtilesProtocol(): void {
   if (protocolRegistered) return;
+  maplibregl.setWorkerUrl("/maplibre-gl-worker.mjs");
   const protocol = new Protocol();
   maplibregl.addProtocol("pmtiles", protocol.tile);
   protocolRegistered = true;
@@ -98,7 +99,7 @@ function buildMapStyle(
         type: "fill",
         source: "protomaps",
         "source-layer": "landuse",
-        filter: ["in", ["get", "pmap:kind"], ["literal", ["park", "forest", "garden", "grass"]]],
+        filter: ["in", ["get", "kind"], ["literal", ["park", "forest", "garden", "grass"]]],
         paint: { "fill-color": park, "fill-opacity": 0.7 },
       },
       {
@@ -122,7 +123,7 @@ function buildMapStyle(
         type: "line",
         source: "protomaps",
         "source-layer": "roads",
-        filter: ["in", ["get", "pmap:kind"], ["literal", ["highway", "major_road"]]],
+        filter: ["in", ["get", "kind"], ["literal", ["highway", "major_road"]]],
         paint: { "line-color": roadMajor, "line-width": ["interpolate", ["linear"], ["zoom"], 8, 0.6, 15, 3.5] },
       },
       {
@@ -163,10 +164,13 @@ function buildMapStyle(
         source: "stations",
         paint: {
           "circle-radius": [
-            "case",
-            ["==", ["get", "id"], selectedStationId],
-            ["interpolate", ["linear"], ["zoom"], 9, 6, 15, 9],
-            ["interpolate", ["linear"], ["zoom"], 9, 3.2, 15, 6],
+            "interpolate",
+            ["linear"],
+            ["zoom"],
+            9,
+            ["case", ["==", ["get", "id"], selectedStationId], 6, 3.2],
+            15,
+            ["case", ["==", ["get", "id"], selectedStationId], 9, 6],
           ],
           "circle-color": ["case", ["==", ["get", "id"], selectedStationId], accent, "#ffffff"],
           "circle-stroke-color": ["case", ["==", ["get", "id"], selectedStationId], "#ffffff", "#0b1b36"],
@@ -278,10 +282,13 @@ export class CercaniasMapController {
     } else if (stationChanged && this.map.isStyleLoaded()) {
       const accent = opts.theme === "dark" ? "#14b8a6" : "#0d9488";
       this.map.setPaintProperty("stations-circle", "circle-radius", [
-        "case",
-        ["==", ["get", "id"], opts.stationId],
-        ["interpolate", ["linear"], ["zoom"], 9, 6, 15, 9],
-        ["interpolate", ["linear"], ["zoom"], 9, 3.2, 15, 6],
+        "interpolate",
+        ["linear"],
+        ["zoom"],
+        9,
+        ["case", ["==", ["get", "id"], opts.stationId], 6, 3.2],
+        15,
+        ["case", ["==", ["get", "id"], opts.stationId], 9, 6],
       ]);
       this.map.setPaintProperty("stations-circle", "circle-color", [
         "case",
