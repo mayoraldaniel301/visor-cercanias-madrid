@@ -69,6 +69,13 @@ Se mantienen todos los colores de línea `C1`–`C10` (incluidas `C4a`, `C4b`, `
    - Flujo inicial de 3 pantallas (con ilustraciones SVG propias sin marcas de Renfe), botón *Saltar*, permiso opcional de ubicación en paso 2 y preferencias locales en paso 3 (`localStorage`), más opción «Ver introducción de nuevo» en Ajustes.
    - **Entrega:** Tests E2E del flujo completo (Saltar, Permitir/Ahora no, Empezar) + `axe-core` AA + capturas.
 3. **Fase v3-C y v3-D** *(en espera de las maquetas de Canva para estado de líneas, favoritas, ficha del tren, fichas de estación, ajustes, estado vacío y sin conexión; no se implementan hasta recibirlas y aprobarlas)*.
-5. **Fase de Sprites (marcadores definitivos de tren sobre la vía)**
+4. **Fase de Sprites (marcadores definitivos de tren sobre la vía)**
    - Sustitución del marcador provisional (`circle` + `train-arrow`) por sprite/silueta propia en perspectiva cenital inspirada en `inicio-claro.jpg` / `inicio-oscuro.jpg` (sin logotipos de Renfe), orientada por `bearingDeg` y atenuada en túneles.
    - **Entrega:** Tests de distancia `<= 25 m` y tangente + capturas en directo + medición de rendimiento.
+5. **Fase v3-E — Tren 3D y llegada a estación** *(después de `v3-D` y de Sprites; no se implementa hasta aprobación)*
+   - **Modelo glTF/GLB genérico**: modelo propio o de licencia libre verificada (`CC0`/`CC-BY` con procedencia anotada en `docs/CREDITOS.md`), sin logotipos ni libreas oficiales de Renfe, nunca presentado como serie/material oficial, y con etiqueta visible **«Representación»**.
+   - **Capa 3D en MapLibre**: `three.js` mediante `CustomLayerInterface` para 1 tren en la vista de llegada (y evaluación técnica de `deck.gl` `ScenegraphLayer` / instancing para múltiples trenes), orientado por la tangente (`bearingDeg`) de la polilínea y atenuado dentro de túneles.
+   - **Cámara de seguimiento**: transición con `pitch` y `easeTo` siguiendo al tren hasta el andén, **desactivable** por el usuario en cualquier momento y respetando `prefers-reduced-motion: reduce` (sin animación continua ni inclinación forzada).
+   - **Edificios y estaciones en 3D**: capa `fill-extrusion` condicional únicamente si la capa `buildings` de `madrid.pmtiles` tiene geometrías disponibles al nivel de zoom activo.
+   - **Reglas de verdad**: etiqueta «Posición estimada» siempre que se interpole entre actualizaciones, «Simulación» en `?sim=1`, y nunca mostrar «llegando» si el estado real del feed (`INCOMING_AT` / `arrival.time`) no lo respalda.
+   - **Presupuesto y modo opcional**: `<= 5.000` triángulos por tren; medición real de FPS durante 60 s en móvil de gama media con `100+` trenes (SwiftShader no cuenta como GPU). Si no se mantienen `>= 30 FPS` en móvil (o `>= 55 FPS` en PC), el 3D queda como **modo opcional** en Ajustes con alternativa 2D (sprites) por defecto.
