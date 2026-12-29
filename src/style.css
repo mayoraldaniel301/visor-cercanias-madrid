@@ -1040,6 +1040,159 @@ footer.legal {
   }
 }
 
+.onboarding-host {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: var(--bg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  overflow-y: auto;
+}
+
+.ob-card {
+  width: 100%;
+  max-width: 380px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 24px;
+  padding: 20px;
+  box-shadow: var(--shadow-sheet);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 12px;
+}
+
+.ob-splash {
+  padding: 32px 24px;
+}
+
+.ob-title {
+  margin: 0;
+  font-size: 1.35rem;
+  font-weight: 800;
+  color: var(--text);
+  line-height: 1.2;
+}
+
+.ob-subtitle {
+  margin: 0;
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.ob-indep {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #0f766e;
+}
+
+[data-theme="dark"] .ob-indep {
+  color: #2dd4bf;
+}
+
+.ob-body {
+  margin: 0;
+  font-size: 0.86rem;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.ob-pill,
+.ob-privacy-box {
+  width: 100%;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: var(--info-bg);
+  color: var(--text);
+  font-size: 0.82rem;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.ob-dots {
+  display: flex;
+  gap: 8px;
+}
+
+.ob-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--border);
+}
+
+.ob-dot.active {
+  background: #0d7a72;
+}
+
+.ob-step-label {
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.ob-cta {
+  width: 100%;
+  min-height: 46px;
+  border: none;
+  border-radius: 14px;
+  background: #0d7a72;
+  color: #ffffff;
+  font-size: 0.95rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.ob-link {
+  min-height: 44px;
+  background: transparent;
+  border: none;
+  color: #0f766e;
+  font-size: 0.88rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+[data-theme="dark"] .ob-link {
+  color: #2dd4bf;
+}
+
+.ob-toggle-row {
+  width: 100%;
+  min-height: 48px;
+  padding: 8px 12px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--surface-card);
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.86rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.ob-toggle-row input {
+  width: 20px;
+  height: 20px;
+  accent-color: #0d7a72;
+}
+
+.ob-foot {
+  font-size: 0.74rem;
+  color: var(--muted);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

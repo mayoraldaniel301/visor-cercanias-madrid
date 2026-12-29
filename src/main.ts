@@ -9,6 +9,14 @@ import {
 import { buildSearchCatalog, findNearestStations, searchCatalog } from "./search";
 import { buildShareableUrl, parseUrlParams } from "./url-state";
 import type { CercaniasMapController } from "./map/cercanias-map";
+import {
+  isOnboardingDone,
+  loadOnboardingPrefs,
+  markOnboardingDone,
+  renderOnboardingHtml,
+  saveOnboardingPrefs,
+  type OnboardingPrefs,
+} from "./onboarding";
 import "./style.css";
 
 const INDEX = gtfsRaw as unknown as GtfsMadridIndex;
@@ -63,6 +71,8 @@ interface AppState {
   geoMessage: string | null;
   copyMessage: string | null;
   searchQuery: string;
+  onboardingStep: 0 | 1 | 2 | 3 | null;
+  onboardingPrefs: OnboardingPrefs;
 }
 
 interface QuickFavs {
@@ -142,6 +152,12 @@ const initialStation =
     ? initialParams.estacion
     : DEFAULT_STATION_ID;
 
+const hasExplicitQuery =
+  typeof window !== "undefined" && window.location.search.length > 1;
+const forceIntro =
+  typeof window !== "undefined" &&
+  new URLSearchParams(window.location.search).get("intro") === "1";
+
 const state: AppState = {
   stationId: initialStation,
   lineFilter: initialParams.linea,
@@ -160,6 +176,8 @@ const state: AppState = {
   geoMessage: null,
   copyMessage: null,
   searchQuery: "",
+  onboardingStep: forceIntro || (!isOnboardingDone() && !hasExplicitQuery) ? 0 : null,
+  onboardingPrefs: loadOnboardingPrefs(),
 };
 
 applyTheme(state.theme);
@@ -612,6 +630,7 @@ function ensureShell(root: HTMLElement): {
         <div id="left-col" class="left-col"></div>
       </div>
       <div id="vl-host"></div>
+      <div id="onboarding-host" class="onboarding-host" style="display:none"></div>
     `;
     shell = document.getElementById("main-shell")!;
     leftCol = document.getElementById("left-col")!;
@@ -652,11 +671,74 @@ function ensureShell(root: HTMLElement): {
   return { shell, leftCol, vlHost };
 }
 
+function renderOnboardingOverlay(): void {
+  const host = document.getElementById("onboarding-host");
+  if (!host) return;
+  if (state.onboardingStep === null) {
+    host.style.display = "none";
+    host.innerHTML = "";
+    return;
+  }
+  host.style.display = "flex";
+  host.innerHTML = renderOnboardingHtml(state.onboardingStep, state.onboardingPrefs);
+
+  const finishOnboarding = () => {
+    saveOnboardingPrefs(state.onboardingPrefs);
+    markOnboardingDone();
+    state.onboardingStep = null;
+    renderOnboardingOverlay();
+  };
+
+  document.getElementById("ob-next")?.addEventListener("click", () => {
+    if (state.onboardingStep === 0) state.onboardingStep = 1;
+    else if (state.onboardingStep === 1) state.onboardingStep = 2;
+    else if (state.onboardingStep === 2) state.onboardingStep = 3;
+    renderOnboardingOverlay();
+  });
+
+  document.getElementById("ob-skip")?.addEventListener("click", finishOnboarding);
+  document.getElementById("ob-finish")?.addEventListener("click", finishOnboarding);
+
+  document.getElementById("ob-toggle-inc")?.addEventListener("change", (e) => {
+    state.onboardingPrefs.alertIncidencias = (e.target as HTMLInputElement).checked;
+    saveOnboardingPrefs(state.onboardingPrefs);
+  });
+  document.getElementById("ob-toggle-fav")?.addEventListener("change", (e) => {
+    state.onboardingPrefs.alertFavoritas = (e.target as HTMLInputElement).checked;
+    saveOnboardingPrefs(state.onboardingPrefs);
+  });
+
+  document.getElementById("ob-geo")?.addEventListener("click", () => {
+    if (navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          state.nearest = findNearestStations(INDEX, pos.coords.latitude, pos.coords.longitude, 5);
+          if (state.nearest[0]) {
+            state.stationId = state.nearest[0].id;
+            recomputeDepartures();
+          }
+          state.onboardingStep = 3;
+          render();
+        },
+        () => {
+          state.onboardingStep = 3;
+          renderOnboardingOverlay();
+        },
+        { enableHighAccuracy: false, timeout: 6000 }
+      );
+    } else {
+      state.onboardingStep = 3;
+      renderOnboardingOverlay();
+    }
+  });
+}
+
 function render(): void {
   const root = document.getElementById("app");
   if (!root) return;
 
   const { shell, leftCol, vlHost } = ensureShell(root);
+  renderOnboardingOverlay();
 
   if (state.view === "ver-llegar" && state.selectedTrainId) {
     vlHost.style.display = "none";

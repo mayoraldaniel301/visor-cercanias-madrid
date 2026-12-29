@@ -22,6 +22,10 @@ test.describe("Etapa 1a E2E + Accesibilidad AA", () => {
   test("1. Buscador sin tildes cambia de estación y actualiza la URL", async ({ page }) => {
     await page.route("**/api/live", (route) => route.fulfill({ json: MOCK_LIVE_OK }));
     await page.goto("/");
+    if (await page.locator("#ob-next").isVisible()) {
+      await page.locator("#ob-next").click();
+      await page.locator("#ob-skip").click();
+    }
 
     const search = page.locator("#station-search");
     await search.fill("chamartin");
@@ -291,6 +295,27 @@ test.describe("Etapa 1a E2E + Accesibilidad AA", () => {
           `[v3-A ${vp.width}x${vp.height} ${tema}] nav=${m.nav?.height.toFixed(0)}px | sheet=${m.sheet?.height.toFixed(0)}px | legal=${legalAfter.legalHeight.toFixed(0)}px | mapVisible=${visibleMapPx.toFixed(0)}px (${visibleMapPct.toFixed(1)}%)`
         );
       }
+    }
+  });
+
+  test("15. Fase v3-B: Incorporación (Splash + 3 pasos), Saltar, Empezar y AA en claro/oscuro", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    for (const tema of ["claro", "oscuro"] as const) {
+      await page.goto(`/?intro=1&tema=${tema}`);
+      await expect(page.getByTestId("onboarding-step-0")).toBeVisible();
+      await expect(page.getByTestId("onboarding-step-0")).toContainText("Trenes de Cercanías Renfe en Madrid");
+      await page.locator("#ob-next").click();
+      await expect(page.getByTestId("onboarding-step-1")).toBeVisible();
+      const axe1 = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
+      expect(axe1.violations, `Violaciones axe v3-B paso 1 tema=${tema}`).toEqual([]);
+
+      await page.locator("#ob-next").click();
+      await expect(page.getByTestId("onboarding-step-2")).toBeVisible();
+      await page.locator("#ob-next").click();
+      await expect(page.getByTestId("onboarding-step-3")).toBeVisible();
+      await page.locator("#ob-toggle-inc").check();
+      await page.locator("#ob-finish").click();
+      await expect(page.locator("#onboarding-host")).toBeHidden();
     }
   });
 });
