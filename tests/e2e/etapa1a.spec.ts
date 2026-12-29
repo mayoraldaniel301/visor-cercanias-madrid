@@ -173,5 +173,21 @@ test.describe("Etapa 1a E2E + Accesibilidad AA", () => {
     expect(stats?.count).toBeGreaterThan(0);
     expect(stats?.inTunnelCount).toBeGreaterThan(0);
     expect(errors).toEqual([]);
+
+    // En ?sim=1 nunca debe aparecer "En directo" en tarjetas ni en Ver llegar
+    const mainText = await page.locator("body").innerText();
+    expect(mainText).not.toMatch(/en directo/i);
+    expect(mainText).toContain("Simulación");
+
+    const firstCard = page.locator(".dep-card").first();
+    if (await firstCard.isVisible()) {
+      await firstCard.click();
+      await expect(page.locator(".vl-header")).toContainText("Ver llegar");
+      const vlText = await page.locator("body").innerText();
+      expect(vlText).not.toMatch(/en directo/i);
+      await page.locator('[data-vltab="detalle"]').click();
+      const detText = await page.locator("body").innerText();
+      expect(detText).not.toMatch(/en directo/i);
+    }
   });
 });

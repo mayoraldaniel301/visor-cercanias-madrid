@@ -485,7 +485,8 @@ export class CercaniasMapController {
   private rafId: number | null = null;
   private lastFrameMs = 0;
   private activePopup: maplibregl.Popup | null = null;
-  private pendingTrains: { trains: MadridTrain[]; nowUnix: number } | null = null;
+  private pendingTrains: { trains: MadridTrain[]; nowUnix: number; simMode: boolean } | null = null;
+  private currentSimMode = false;
 
   constructor(
     container: HTMLElement,
@@ -614,7 +615,7 @@ export class CercaniasMapController {
       if (this.pendingTrains) {
         const pending = this.pendingTrains;
         this.pendingTrains = null;
-        void this.setTrains(pending.trains, pending.nowUnix);
+        void this.setTrains(pending.trains, pending.nowUnix, pending.simMode);
       }
     });
 
@@ -654,10 +655,11 @@ export class CercaniasMapController {
     return this.trackIndexPromise;
   }
 
-  async setTrains(trains: MadridTrain[], nowUnix: number): Promise<void> {
+  async setTrains(trains: MadridTrain[], nowUnix: number, simMode = false): Promise<void> {
     if (!this.map) return;
+    this.currentSimMode = simMode;
     if (!this.map.isStyleLoaded()) {
-      this.pendingTrains = { trains, nowUnix };
+      this.pendingTrains = { trains, nowUnix, simMode };
     }
     try {
       const trackIndex = await this.getTrackIndex();
@@ -729,7 +731,9 @@ export class CercaniasMapController {
           headsign: t.meta.headsign,
           platform: t.meta.platform,
           delaySec: t.meta.delaySec,
-          estimatedLabel: t.meta.estimatedLabel,
+          estimatedLabel: this.currentSimMode
+            ? `Simulación · ${t.meta.positionMode === "gps" ? "Posición de prueba" : t.meta.estimatedLabel}`
+            : t.meta.estimatedLabel,
           positionMode: t.meta.positionMode,
           inTunnel: t.meta.inTunnel,
           bearingDeg: t.curBearing,

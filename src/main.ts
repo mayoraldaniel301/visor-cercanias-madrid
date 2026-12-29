@@ -262,7 +262,7 @@ async function refreshLiveFeed(force = false): Promise<void> {
     state.liveFeed = buildSimulatedFeed(nowUnix);
     recomputeDepartures();
     render();
-    void mapController?.setTrains(state.liveFeed.trains, nowUnix);
+    void mapController?.setTrains(state.liveFeed.trains, nowUnix, true);
     return;
   }
   if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
@@ -322,7 +322,8 @@ async function refreshLiveFeed(force = false): Promise<void> {
   if (state.liveFeed) {
     void mapController?.setTrains(
       state.liveFeed.trains,
-      state.liveFeed.feedTimestamp ?? Math.floor(Date.now() / 1000)
+      state.liveFeed.feedTimestamp ?? Math.floor(Date.now() / 1000),
+      isSimMode()
     );
   }
 }
@@ -335,9 +336,18 @@ function formatDelayInfo(dep: StationDeparture): { cls: string; text: string } |
   return { cls: "dep-delay-early", text: "✓ En hora" };
 }
 
+function isSimMode(): boolean {
+  return state.liveFeed?.degradedReason === "sim";
+}
+
 function sourceBadge(dep: StationDeparture): { cls: string; text: string } {
   if (dep.canceled) return { cls: "canceled", text: "✕ Cancelado" };
   if (dep.skipped) return { cls: "canceled", text: "⊘ Sin parada" };
+  if (isSimMode()) {
+    if (dep.source === "live") return { cls: "propagated", text: "◈ Simulación" };
+    if (dep.source === "propagated") return { cls: "propagated", text: "◈ Simulación (estimado)" };
+    return { cls: "scheduled", text: "◈ Simulación (horario)" };
+  }
   if (dep.source === "live") return { cls: "live", text: "● En directo" };
   if (dep.source === "propagated") return { cls: "propagated", text: "⏱ Retraso propagado (estimado)" };
   return { cls: "scheduled", text: "◷ Horario, no en directo" };
@@ -469,7 +479,13 @@ function renderVerLlegar(): string {
           </div>
           <div class="est-pill">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
-            <span>${liveTrain ? "Posición estimada entre reportes de Renfe" : "Horario, no en directo (sin reporte en vivo)"}</span>
+            <span>${
+              isSimMode()
+                ? "Simulación · Posición de prueba sobre la vía"
+                : liveTrain
+                  ? "Posición estimada entre reportes de Renfe"
+                  : "Horario, no en directo (sin reporte en vivo)"
+            }</span>
           </div>
         </div>
       </div>
@@ -505,7 +521,13 @@ function renderVerLlegar(): string {
       <div class="vl-list-panel">
         <div class="stop-row"><span>ID de viaje (GTFS)</span><strong class="tabular">${tripId}</strong></div>
         <div class="stop-row"><span>Línea y recorrido</span><strong>${route.shortName} · ${route.longName}</strong></div>
-        <div class="stop-row"><span>Estado en directo</span><strong>${liveTrain ? liveTrain.currentStatus : "Sin señal en directo"}</strong></div>
+        <div class="stop-row"><span>${isSimMode() ? "Estado (simulación)" : "Estado en directo"}</span><strong>${
+          liveTrain
+            ? liveTrain.currentStatus
+            : isSimMode()
+              ? "Simulación de horario"
+              : "Sin señal en directo"
+        }</strong></div>
         <div class="stop-row"><span>Último paquete</span><strong class="tabular">${state.liveFeed?.feedTimestamp ? formatClock(state.liveFeed.feedTimestamp) : "—"}</strong></div>
       </div>
     `;
@@ -595,7 +617,8 @@ function ensureShell(root: HTMLElement): {
       if (state.liveFeed) {
         void mapController.setTrains(
           state.liveFeed.trains,
-          state.liveFeed.feedTimestamp ?? Math.floor(Date.now() / 1000)
+          state.liveFeed.feedTimestamp ?? Math.floor(Date.now() / 1000),
+          isSimMode()
         );
       }
     });
