@@ -1,7 +1,9 @@
 import gtfsRaw from "../shared/gtfs-madrid.json";
 import {
+  getMadridDateParts,
   getNextScheduledDeparture,
   getStationDepartures,
+  scheduledUnixFromServiceDate,
   type GtfsMadridIndex,
   type LiveFeedResponse,
   type StationDeparture,
@@ -220,46 +222,50 @@ function syncUrl(push = false): void {
   }
 }
 
+const SIM_START_MS = Date.now();
+
+function getSimNowUnix(): number {
+  const today = getMadridDateParts(Math.floor(SIM_START_MS / 1000)).yyyymmdd;
+  const base0830 = scheduledUnixFromServiceDate(today, 8 * 3600 + 30 * 60);
+  const elapsedSec = Math.floor((Date.now() - SIM_START_MS) / 1000);
+  return base0830 + elapsedSec;
+}
+
 function recomputeDepartures(): void {
-  const nowUnix = Math.floor(Date.now() / 1000);
+  const nowUnix = isSimMode() ? getSimNowUnix() : Math.floor(Date.now() / 1000);
   state.departures = getStationDepartures(INDEX, state.liveFeed, state.stationId, nowUnix, {
     lineFilter: state.lineFilter ?? undefined,
     limit: 20,
   });
 }
 
-function buildSimulatedFeed(nowUnix: number): LiveFeedResponse {
-  // Generador de muestra de prueba (?sim=1) para capturas fuera de hora de servicio
-  const wantLines = new Set(["C1", "C2", "C3", "C4a", "C4b", "C5", "C7", "C10"]);
-  const picked = new Set<string>();
+function buildSimulatedFeed(simNowUnix: number): LiveFeedResponse {
+  // Reloj simulado en hora punta (08:30+ Europe/Madrid) usando viajes reales del GTFS activos a esa hora
+  const today = getMadridDateParts(simNowUnix).yyyymmdd;
   const trains: LiveFeedResponse["trains"] = [];
 
   for (const [tripId, compact] of Object.entries(INDEX.trips)) {
-    const [routeIdx, , patternIdx, , headsignIdx, directionId] = compact;
+    const [routeIdx, , patternIdx, startSec, headsignIdx, directionId] = compact;
     const route = INDEX.routes[routeIdx];
-    if (!route || !wantLines.has(route.shortName)) continue;
-    const key = `${route.shortName}-${directionId}`;
-    if (picked.has(key)) continue;
     const pattern = INDEX.patterns[patternIdx];
-    if (!pattern || pattern.stops.length < 4) continue;
+    if (!route || !pattern || pattern.stops.length < 3) continue;
 
-    picked.add(key);
-    // Colocamos algunos trenes en túnel (Sol 18101 / Recoletos 18001 / Nuevos Ministerios 18002)
-    const tunnelIdx = pattern.stops.findIndex((s) => s === "18101" || s === "18001" || s === "18002");
-    const stopIdx =
-      tunnelIdx >= 1 && trains.length % 3 === 0
-        ? tunnelIdx
-        : Math.min(pattern.stops.length - 1, Math.max(1, Math.floor(pattern.stops.length / 2)));
-    const stopId = pattern.stops[stopIdx];
+    const tripStartUnix = scheduledUnixFromServiceDate(today, startSec);
+    const lastOffset = pattern.offsets[pattern.offsets.length - 1] ?? 0;
+    const tripEndUnix = tripStartUnix + lastOffset;
+    if (simNowUnix < tripStartUnix || simNowUnix > tripEndUnix) continue;
+
+    // Localizar la próxima parada real según el reloj simulado
+    let nextIdx = pattern.offsets.findIndex((off) => tripStartUnix + off >= simNowUnix);
+    if (nextIdx < 0) nextIdx = pattern.stops.length - 1;
+    const stopId = pattern.stops[nextIdx];
     const stop = INDEX.stops[stopId];
     if (!stop) continue;
 
+    const nextArrUnix = tripStartUnix + pattern.offsets[nextIdx];
+    const secToNext = nextArrUnix - simNowUnix;
     const status =
-      trains.length % 4 === 0
-        ? "STOPPED_AT"
-        : trains.length % 4 === 1
-          ? "INCOMING_AT"
-          : "IN_TRANSIT_TO";
+      secToNext <= 20 ? "STOPPED_AT" : secToNext <= 60 ? "INCOMING_AT" : "IN_TRANSIT_TO";
 
     trains.push({
       tripId,
@@ -273,22 +279,22 @@ function buildSimulatedFeed(nowUnix: number): LiveFeedResponse {
       currentStatus: status,
       stopId,
       position: { lat: stop.lat, lon: stop.lon },
-      vehicleTimestamp: nowUnix,
+      vehicleTimestamp: simNowUnix,
       scheduleRelationship: "SCHEDULED",
       nextStopId: stopId,
-      nextArrivalUnix: nowUnix + (status === "STOPPED_AT" ? 20 : 95),
+      nextArrivalUnix: nextArrUnix,
       nextStopSkipped: false,
-      delaySec: trains.length % 3 === 0 ? 180 : 0,
+      delaySec: trains.length % 5 === 0 ? 180 : 0,
       delayDiscrepancy: false,
     });
-    if (trains.length >= 14) break;
+    if (trains.length >= 85) break;
   }
 
   return {
     status: "live",
     degradedReason: "sim",
-    feedTimestamp: nowUnix,
-    fetchedAt: nowUnix,
+    feedTimestamp: simNowUnix,
+    fetchedAt: simNowUnix,
     ageSec: 0,
     trains,
     alerts: [],
@@ -303,15 +309,14 @@ function buildSimulatedFeed(nowUnix: number): LiveFeedResponse {
 }
 
 async function refreshLiveFeed(force = false): Promise<void> {
-  const simMode = new URLSearchParams(window.location.search).get("sim") === "1";
-  if (simMode) {
-    const nowUnix = Math.floor(Date.now() / 1000);
+  if (isSimMode()) {
+    const simNowUnix = getSimNowUnix();
     state.loading = false;
     state.offline = false;
-    state.liveFeed = buildSimulatedFeed(nowUnix);
+    state.liveFeed = buildSimulatedFeed(simNowUnix);
     recomputeDepartures();
     render();
-    void mapController?.setTrains(state.liveFeed.trains, nowUnix, true);
+    void mapController?.setTrains(state.liveFeed.trains, simNowUnix, true);
     return;
   }
   if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
@@ -422,7 +427,7 @@ function renderStatusPill(): string {
   if (live?.degradedReason === "sim") {
     return `<div class="status-pill" data-testid="feed-status" aria-live="polite">
       <span class="status-icon degraded" aria-hidden="true">◈</span>
-      <span class="tabular">SIMULACIÓN · Datos de prueba (hora de servicio)</span>
+      <span class="tabular">Simulación · ${formatHm(getSimNowUnix())} (hora punta)</span>
     </div>`;
   }
   const lastTimeStr = live?.feedTimestamp ? formatClock(live.feedTimestamp) : "—";

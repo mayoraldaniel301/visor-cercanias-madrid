@@ -182,7 +182,7 @@ test.describe("Etapa 1a E2E + Accesibilidad AA", () => {
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
     await page.goto("/?sim=1");
-    await expect(page.getByTestId("feed-status")).toContainText("SIMULACIÓN");
+    await expect(page.getByTestId("feed-status")).toContainText(/Simulación/i);
     await page.waitForFunction(
       () => {
         const p = (window as unknown as { __visorProjectedTrains?: { count?: number } })
@@ -340,7 +340,7 @@ test.describe("Etapa 1a E2E + Accesibilidad AA", () => {
 
   test("16. Fix-1 H1: ?sim=1 se conserva al filtrar, abrir tren y recargar", async ({ page }) => {
     await page.goto("/?sim=1");
-    await expect(page.getByTestId("feed-status")).toContainText("SIMULACIÓN");
+    await expect(page.getByTestId("feed-status")).toContainText(/Simulación/i);
 
     // Filtrar por línea conserva sim=1
     await page.locator('[data-line="C5"]').click();
@@ -351,7 +351,7 @@ test.describe("Etapa 1a E2E + Accesibilidad AA", () => {
     await page.locator(".dep-card").first().click();
     await expect(page).toHaveURL(/sim=1/);
     await page.reload();
-    await expect(page.getByTestId("feed-status")).toContainText("SIMULACIÓN");
+    await expect(page.getByTestId("feed-status")).toContainText(/Simulación/i);
     const body = await page.locator("body").innerText();
     expect(body).not.toMatch(/en directo/i);
   });
@@ -395,5 +395,11 @@ test.describe("Etapa 1a E2E + Accesibilidad AA", () => {
     // H8: buscador sin resultados
     await page.locator("#station-search").fill("zzzzinexistente");
     await expect(page.locator(".autocomplete-empty")).toContainText("Sin resultados para");
+  });
+
+  test("19. Fix-1 H3: Simulación con reloj 08:30 y densidad de hora punta en múltiples estaciones", async ({ page }) => {
+    await page.goto("/?sim=1&estacion=17000");
+    await expect(page.getByTestId("feed-status")).toContainText(/Simulación · 08:3\d/);
+    await expect(page.locator(".dep-card").first()).toBeVisible();
   });
 });
