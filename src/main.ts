@@ -150,6 +150,10 @@ function applyTheme(theme: ThemeMode): void {
 }
 
 const initialParams = parseUrlParams(window.location.search);
+const invalidStationParam =
+  initialParams.estacion && !INDEX.stops[initialParams.estacion]
+    ? initialParams.estacion
+    : null;
 const initialStation =
   initialParams.estacion && INDEX.stops[initialParams.estacion]
     ? initialParams.estacion
@@ -177,7 +181,9 @@ const state: AppState = {
   nearest: [],
   favorites: loadFavorites(),
   geoGranted: false,
-  geoMessage: null,
+  geoMessage: invalidStationParam
+    ? `Estación no encontrada («${invalidStationParam}») · Mostrando ${INDEX.stops[DEFAULT_STATION_ID]?.name ?? DEFAULT_STATION_ID}`
+    : null,
   copyMessage: null,
   searchQuery: "",
   onboardingStep: forceIntro || (!isOnboardingDone() && !hasExplicitQuery) ? 0 : null,
@@ -671,7 +677,9 @@ function ensureShell(root: HTMLElement): {
     root.innerHTML = `
       <div id="main-shell" class="app-shell">
         <aside class="map-stage" aria-label="Mapa real de la red de Cercanías Madrid">
-          <div id="map-container" data-testid="map-container"></div>
+          <div id="map-container" data-testid="map-container">
+            <div id="map-loading-badge" class="map-badge" style="top:50%;left:50%;transform:translate(-50%,-50%);bottom:auto;">Cargando mapa…</div>
+          </div>
         </aside>
         <div id="left-col" class="left-col"></div>
       </div>
@@ -684,6 +692,7 @@ function ensureShell(root: HTMLElement): {
     const mapContainer = document.getElementById("map-container")!;
     // Carga diferida de MapLibre + PMTiles para mantener el bundle inicial ligero
     void import("./map/cercanias-map").then(({ CercaniasMapController: MapCtrl }) => {
+      document.getElementById("map-loading-badge")?.remove();
       mapController = new MapCtrl(mapContainer, INDEX, {
         theme: state.theme,
         stationId: state.stationId,
@@ -956,7 +965,7 @@ function render(): void {
             <div>
               <div class="cerca-kicker">${state.geoGranted ? "Cerca de ti" : `Estación: ${stop?.name ?? state.stationId}`}</div>
               <h2 data-testid="station-title">${stop?.name ?? state.stationId}</h2>
-              <div class="sub tabular">${state.stationId}</div>
+              <div class="sub tabular">Código estación: ${state.stationId}</div>
               <div class="station-lines">
                 ${(stop?.lines ?? [])
                   .map((ln) => {
@@ -1042,9 +1051,11 @@ function render(): void {
             const qf = loadQuickFavs();
             const casaStop = qf.casa ? INDEX.stops[qf.casa] : null;
             const trabStop = qf.trabajo ? INDEX.stops[qf.trabajo] : null;
+            const sameQuickFav = Boolean(qf.casa && qf.trabajo && qf.casa === qf.trabajo);
             return `
             <section id="quick-favs-section" class="quick-favs" aria-label="Estaciones favoritas rápidas">
               <div class="quick-favs-title">Favoritas</div>
+              ${sameQuickFav ? `<div class="sub" data-testid="same-fav-warn">Casa y Trabajo apuntan a la misma estación. Pulsa «Reasignar» en otra estación.</div>` : ""}
               <div class="quick-favs-grid">
                 <button class="quick-fav-card" type="button" data-quick-fav="casa" aria-label="${casaStop ? `Ir a Casa: ${casaStop.name}` : `Guardar ${stop?.name ?? "esta estación"} como Casa`}">
                   <span class="quick-fav-icon" aria-hidden="true">
@@ -1065,6 +1076,14 @@ function render(): void {
                   </span>
                 </button>
               </div>
+              ${
+                (qf.casa && qf.casa !== state.stationId) || (qf.trabajo && qf.trabajo !== state.stationId)
+                  ? `<div style="display:flex;gap:8px;margin-top:2px;">
+                      ${qf.casa && qf.casa !== state.stationId ? `<button class="btn" type="button" data-reassign-fav="casa" style="font-size:0.72rem;min-height:44px;flex:1;">Reasignar Casa aquí</button>` : ""}
+                      ${qf.trabajo && qf.trabajo !== state.stationId ? `<button class="btn" type="button" data-reassign-fav="trabajo" style="font-size:0.72rem;min-height:44px;flex:1;">Reasignar Trabajo aquí</button>` : ""}
+                    </div>`
+                  : ""
+              }
             </section>`;
           })()}
 
@@ -1120,6 +1139,19 @@ function render(): void {
           render();
         }, 2000);
       }
+    });
+  });
+
+  leftCol.querySelectorAll<HTMLButtonElement>("[data-reassign-fav]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const slot = btn.dataset.reassignFav as "casa" | "trabajo";
+      saveQuickFav(slot, state.stationId);
+      state.copyMessage = `Reasignada ${slot === "casa" ? "Casa" : "Trabajo"} a ${INDEX.stops[state.stationId]?.name ?? state.stationId}`;
+      render();
+      setTimeout(() => {
+        state.copyMessage = null;
+        render();
+      }, 2000);
     });
   });
 

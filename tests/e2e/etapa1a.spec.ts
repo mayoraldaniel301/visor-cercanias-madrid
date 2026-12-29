@@ -402,4 +402,14 @@ test.describe("Etapa 1a E2E + Accesibilidad AA", () => {
     await expect(page.getByTestId("feed-status")).toContainText(/Simulación · 08:3\d/);
     await expect(page.locator(".dep-card").first()).toBeVisible();
   });
+
+  test("20. Fix-1 H9-H13: ?estacion= invalida, codigo explicado, aviso Casa=Trabajo", async ({ page }) => {
+    await page.goto("/?sim=1&estacion=NOEXISTE");
+    await expect(page.locator(".search-box")).toContainText("Estación no encontrada");
+    await expect(page.locator("#bottom-sheet")).toContainText("Código estación: 18000");
+
+    await page.locator('[data-quick-fav="casa"]').click();
+    await page.locator('[data-quick-fav="trabajo"]').click();
+    await expect(page.getByTestId("same-fav-warn")).toBeVisible();
+  });
 });
