@@ -6,6 +6,7 @@ import type { GtfsMadridIndex, MadridTrain } from "../../shared/gtfs-core";
 import { getGeoClient } from "./geo-client";
 import {
   projectMadridTrains,
+  samplePolylineAtCumDist,
   TrackLineIndex,
   type ProjectedTrain,
   type TrainTrackerState,
@@ -464,9 +465,11 @@ interface AnimatedTrain {
   curLat: number;
   curLon: number;
   curBearing: number;
+  curCumDistM: number;
   targetLat: number;
   targetLon: number;
   targetBearing: number;
+  targetCumDistM: number;
   lastUpdateMs: number;
   meta: ProjectedTrain;
 }
@@ -496,6 +499,7 @@ export class CercaniasMapController {
   private onSelectStation: (stationId: string) => void;
   private onSelectTrain?: (tripId: string) => void;
   private trackIndexPromise: Promise<TrackLineIndex> | null = null;
+  private resolvedTrackIndex: TrackLineIndex | null = null;
   private trackers = new Map<string, TrainTrackerState>();
   private animTrains = new Map<string, AnimatedTrain>();
   private rafId: number | null = null;
@@ -667,7 +671,10 @@ export class CercaniasMapController {
     if (!this.trackIndexPromise) {
       this.trackIndexPromise = fetch(`${window.location.origin}/data/vias-madrid-render.geojson`)
         .then((r) => r.json() as Promise<ViasGeoJson>)
-        .then((geo) => new TrackLineIndex(geo));
+        .then((geo) => {
+          this.resolvedTrackIndex = new TrackLineIndex(geo);
+          return this.resolvedTrackIndex;
+        });
     }
     return this.trackIndexPromise;
   }
@@ -695,9 +702,17 @@ export class CercaniasMapController {
         seen.add(p.tripId);
         const existing = this.animTrains.get(p.tripId);
         if (existing) {
+          if (p.jumpExceeds160Kmh || existing.meta.polyLineName !== p.polyLineName) {
+            // Salto > 160 km/h o cambio de línea: no animar como movimiento real
+            existing.curLat = p.lat;
+            existing.curLon = p.lon;
+            existing.curBearing = p.bearingDeg;
+            existing.curCumDistM = p.cumDistM;
+          }
           existing.targetLat = p.lat;
           existing.targetLon = p.lon;
           existing.targetBearing = p.bearingDeg;
+          existing.targetCumDistM = p.cumDistM;
           existing.lastUpdateMs = nowMs;
           existing.meta = p;
         } else {
@@ -705,9 +720,11 @@ export class CercaniasMapController {
             curLat: p.lat,
             curLon: p.lon,
             curBearing: p.bearingDeg,
+            curCumDistM: p.cumDistM,
             targetLat: p.lat,
             targetLon: p.lon,
             targetBearing: p.bearingDeg,
+            targetCumDistM: p.cumDistM,
             lastUpdateMs: nowMs,
             meta: p,
           });
@@ -778,18 +795,26 @@ export class CercaniasMapController {
         let dirty = false;
         const alpha = 1 - Math.exp(-dt * 5.5);
         for (const t of this.animTrains.values()) {
-          // Avance suave estimado entre actualizaciones (desactivado si dato desactualizado > 2 min)
+          const lineData = this.resolvedTrackIndex?.getLine(t.meta.polyLineName);
+          // Avance suave estimado a lo largo de la polilínea (desactivado si dato desactualizado > 2 min o salto > 160 km/h)
           const ageSec = (nowMs - t.lastUpdateMs) / 1000;
-          if (!this.currentStale && t.meta.speedMps > 0 && ageSec > 0.8 && ageSec < 20) {
+          if (!this.currentStale && !t.meta.jumpExceeds160Kmh && t.meta.speedMps > 0 && ageSec > 0.8 && ageSec < 20) {
             const stepM = t.meta.speedMps * dt * 0.35;
-            const rad = (t.targetBearing * Math.PI) / 180;
-            const dLat = (stepM * Math.cos(rad)) / 6_371_000 * (180 / Math.PI);
-            const dLon =
-              ((stepM * Math.sin(rad)) /
-                (6_371_000 * Math.cos((t.targetLat * Math.PI) / 180))) *
-              (180 / Math.PI);
-            t.targetLat += dLat;
-            t.targetLon += dLon;
+            if (lineData && t.targetCumDistM >= 0) {
+              t.targetCumDistM += stepM;
+            }
+          }
+
+          if (lineData && Math.abs(t.targetCumDistM - t.curCumDistM) > 0.4) {
+            t.curCumDistM += (t.targetCumDistM - t.curCumDistM) * alpha;
+            const pt = samplePolylineAtCumDist(lineData, t.curCumDistM);
+            if (pt) {
+              t.curLat = pt.lat;
+              t.curLon = pt.lon;
+              t.curBearing = lerpAngleDeg(t.curBearing, pt.bearingDeg, alpha);
+              dirty = true;
+              continue;
+            }
           }
 
           const dLat = t.targetLat - t.curLat;

@@ -40,11 +40,58 @@ interface TunnelSegment {
 export interface TrackLineData {
   shortName: string;
   polyFlat: Float64Array;
+  cumDists: Float64Array;
   vertexCount: number;
   tunnelSegments: TunnelSegment[];
 }
 
-export type PositionMode = "gps" | "station" | "estimated";
+export function buildPolylineCumDists(polyFlat: Float64Array): Float64Array {
+  const n = Math.floor(polyFlat.length / 2);
+  const cum = new Float64Array(n);
+  for (let i = 1; i < n; i++) {
+    cum[i] =
+      cum[i - 1] +
+      approxDistM(polyFlat[(i - 1) * 2], polyFlat[(i - 1) * 2 + 1], polyFlat[i * 2], polyFlat[i * 2 + 1]);
+  }
+  return cum;
+}
+
+export function samplePolylineAtCumDist(
+  lineData: TrackLineData,
+  targetDistM: number
+): { lat: number; lon: number; bearingDeg: number } | null {
+  const n = lineData.vertexCount;
+  if (n < 2) return null;
+  const cum = lineData.cumDists;
+  const total = cum[n - 1];
+  const d = Math.max(0, Math.min(total, targetDistM));
+  let lo = 0;
+  let hi = n - 2;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (cum[mid] <= d) lo = mid;
+    else hi = mid - 1;
+  }
+  const d0 = cum[lo];
+  const d1 = cum[lo + 1];
+  const segLen = Math.max(1e-6, d1 - d0);
+  const t = Math.max(0, Math.min(1, (d - d0) / segLen));
+  const lat0 = lineData.polyFlat[lo * 2];
+  const lon0 = lineData.polyFlat[lo * 2 + 1];
+  const lat1 = lineData.polyFlat[(lo + 1) * 2];
+  const lon1 = lineData.polyFlat[(lo + 1) * 2 + 1];
+  const meanLat = ((lat0 + lat1) * 0.5) * DEG_TO_RAD;
+  const y = (lon1 - lon0) * Math.cos(meanLat);
+  const x = lat1 - lat0;
+  const bearingDeg = ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
+  return {
+    lat: lat0 + (lat1 - lat0) * t,
+    lon: lon0 + (lon1 - lon0) * t,
+    bearingDeg,
+  };
+}
+
+export type PositionMode = "gps" | "station" | "estimated" | "approximated";
 
 export interface ProjectedTrain {
   tripId: string;
@@ -63,15 +110,21 @@ export interface ProjectedTrain {
   bearingDeg: number;
   distToTrackM: number;
   vertexIdx: number;
+  cumDistM: number;
+  polyLineName: string;
   positionMode: PositionMode;
   estimatedLabel: string;
   inTunnel: boolean;
   speedMps: number;
+  jumpExceeds160Kmh: boolean;
 }
 
 export interface TrainTrackerState {
   lastRawLat: number | null;
   lastRawLon: number | null;
+  lastProjLat: number | null;
+  lastProjLon: number | null;
+  lastFeedUnix: number | null;
   lastVertexIdx: number;
   lastLine: string;
 }
@@ -147,9 +200,11 @@ export class TrackLineIndex {
     }
 
     for (const [shortName, pts] of coordsByLine.entries()) {
+      const polyFlat = encodePolylineLatLon(pts);
       this.byLine.set(shortName, {
         shortName,
-        polyFlat: encodePolylineLatLon(pts),
+        polyFlat,
+        cumDists: buildPolylineCumDists(polyFlat),
         vertexCount: pts.length,
         tunnelSegments: tunnelsByLine.get(shortName) ?? [],
       });
@@ -295,6 +350,7 @@ function resolveRawTrainCandidate(
 export function formatPositionModeLabel(mode: PositionMode): string {
   if (mode === "gps") return "GPS en directo";
   if (mode === "station") return "En estación";
+  if (mode === "approximated") return "Posición aproximada";
   return "Posición estimada";
 }
 
@@ -351,10 +407,13 @@ export async function projectMadridTrains(
         bearingDeg: 0,
         distToTrackM: 0,
         vertexIdx: 0,
+        cumDistM: 0,
+        polyLineName: train.line,
         positionMode: cand.mode,
         estimatedLabel: formatPositionModeLabel(cand.mode),
         inTunnel: trackIndex.isInTunnel(train.line, cand.lat, cand.lon),
         speedMps: cand.speedMps,
+        jumpExceeds160Kmh: false,
       });
       continue;
     }
@@ -382,6 +441,9 @@ export async function projectMadridTrains(
     trackers.set(key, {
       lastRawLat: train.position?.lat ?? prevTracker?.lastRawLat ?? null,
       lastRawLon: train.position?.lon ?? prevTracker?.lastRawLon ?? null,
+      lastProjLat: prevTracker?.lastProjLat ?? null,
+      lastProjLon: prevTracker?.lastProjLon ?? null,
+      lastFeedUnix: prevTracker?.lastFeedUnix ?? null,
       lastVertexIdx: minVertexIdx,
       lastLine: lineData.shortName,
     });
@@ -410,6 +472,24 @@ export async function projectMadridTrains(
         let finalBearing = res.bearingDeg;
         let finalDistM = res.distM;
         let finalVertexIdx = res.vertexIdx;
+        let finalCumDistM = res.cumDistM;
+        let finalMode: PositionMode = it.mode;
+
+        // Si el índice monótono bloqueó el retorno en sentido contrario (dist > 250 m),
+        // probamos sin restricción de vértice para evitar falsos saltos de varios km.
+        if (it.minVertexIdx > 0 && finalDistM > 250) {
+          const uncQ = encodeProjectionQueries([{ lat: it.lat, lon: it.lon, minVertexIdx: 0 }]);
+          const uncBatch = await executor.projectBatch(lineData.polyFlat, uncQ);
+          const unc = uncBatch.results[0];
+          if (unc && unc.distM < finalDistM) {
+            finalLat = unc.projLat;
+            finalLon = unc.projLon;
+            finalBearing = unc.bearingDeg;
+            finalDistM = unc.distM;
+            finalVertexIdx = unc.vertexIdx;
+            finalCumDistM = unc.cumDistM;
+          }
+        }
 
         // Si es posición estimada entre dos paradas, interpolamos sobre la propia polilínea
         // para seguir la curva exacta de la vía (distToTrackM = 0).
@@ -431,15 +511,34 @@ export async function projectMadridTrains(
               finalLon = interp.result.lon;
               finalBearing = interp.result.bearingDeg;
               finalVertexIdx = interp.result.vertexIdx;
+              finalCumDistM = interp.result.cumDistM;
               finalDistM = 0;
             }
           }
         }
 
+        // Regla > 500 m antes del snap: marcar como Posición aproximada
+        if (finalDistM > 500) {
+          finalMode = "approximated";
+        }
+
         const key = it.train.vehicleId || it.train.tripId;
         const tr = trackers.get(key);
+        let jumpExceeds160Kmh = false;
+        if (tr && tr.lastProjLat !== null && tr.lastProjLon !== null && tr.lastFeedUnix !== null) {
+          const dtSec = Math.max(1, nowUnix - tr.lastFeedUnix);
+          const jumpM = approxDistM(tr.lastProjLat, tr.lastProjLon, finalLat, finalLon);
+          if (jumpM / dtSec > 44.44) {
+            jumpExceeds160Kmh = true;
+            finalMode = "approximated";
+          }
+        }
+
         if (tr) {
           tr.lastVertexIdx = finalVertexIdx;
+          tr.lastProjLat = finalLat;
+          tr.lastProjLon = finalLon;
+          tr.lastFeedUnix = nowUnix;
         }
 
         projected.push({
@@ -459,10 +558,13 @@ export async function projectMadridTrains(
           bearingDeg: finalBearing,
           distToTrackM: finalDistM,
           vertexIdx: finalVertexIdx,
-          positionMode: it.mode,
-          estimatedLabel: formatPositionModeLabel(it.mode),
+          cumDistM: finalCumDistM,
+          polyLineName: lineData.shortName,
+          positionMode: finalMode,
+          estimatedLabel: formatPositionModeLabel(finalMode),
           inTunnel: trackIndex.isInTunnel(it.train.line, finalLat, finalLon),
           speedMps: it.speedMps,
+          jumpExceeds160Kmh,
         });
       }
     })

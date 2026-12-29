@@ -121,7 +121,7 @@ describe("Fase 2c: proyección de trenes sobre la vía real", () => {
         vehicleTimestamp: nowUnix,
         scheduleRelationship: "SCHEDULED",
         nextStopId: "10000",
-        nextArrivalUnix: nowUnix + 90,
+        nextArrivalUnix: nowUnix + 30,
         nextStopSkipped: false,
         delaySec: 120,
         delayDiscrepancy: false,
@@ -158,6 +158,7 @@ describe("Fase 2c: proyección de trenes sobre la vía real", () => {
       {
         ...sample1[1],
         vehicleTimestamp: nowUnix + 20,
+        nextArrivalUnix: nowUnix + 25,
       },
     ];
 
@@ -177,5 +178,78 @@ describe("Fase 2c: proyección de trenes sobre la vía real", () => {
     expect(tC10Est.bearingDeg).toBeGreaterThanOrEqual(0);
     expect(tC10Est.bearingDeg).toBeLessThan(360);
     expect(tC10Est.distToTrackM).toBeLessThanOrEqual(25);
+  });
+
+  it("marca salto > 160 km/h y GPS > 500 m de la vía como Posición aproximada", async () => {
+    const c5 = findTripWithStop("C5", "18000");
+    const atocha = INDEX.stops["18000"];
+    const nowUnix = 1_798_540_000;
+    const trackers = new Map<string, TrainTrackerState>();
+
+    // Muestra 1 en Atocha
+    await projectMadridTrains(
+      [
+        {
+          tripId: c5.tripId,
+          vehicleId: "V-JUMP-1",
+          line: "C5",
+          routeId: c5.routeId,
+          color: c5.color,
+          headsign: c5.headsign,
+          directionId: 0,
+          platform: null,
+          currentStatus: "IN_TRANSIT_TO",
+          stopId: "18000",
+          position: { lat: atocha.lat, lon: atocha.lon },
+          vehicleTimestamp: nowUnix,
+          scheduleRelationship: "SCHEDULED",
+          nextStopId: "18000",
+          nextArrivalUnix: nowUnix + 60,
+          nextStopSkipped: false,
+          delaySec: 0,
+          delayDiscrepancy: false,
+        },
+      ],
+      INDEX,
+      trackIndex,
+      syncExecutor,
+      trackers,
+      nowUnix
+    );
+
+    // Muestra 2 (19 s después) con salto de ~3 km (> 160 km/h)
+    const [jumped] = await projectMadridTrains(
+      [
+        {
+          tripId: c5.tripId,
+          vehicleId: "V-JUMP-1",
+          line: "C5",
+          routeId: c5.routeId,
+          color: c5.color,
+          headsign: c5.headsign,
+          directionId: 0,
+          platform: null,
+          currentStatus: "IN_TRANSIT_TO",
+          stopId: "18000",
+          position: { lat: atocha.lat - 0.015, lon: atocha.lon - 0.035 },
+          vehicleTimestamp: nowUnix + 19,
+          scheduleRelationship: "SCHEDULED",
+          nextStopId: "18000",
+          nextArrivalUnix: nowUnix + 41,
+          nextStopSkipped: false,
+          delaySec: 0,
+          delayDiscrepancy: false,
+        },
+      ],
+      INDEX,
+      trackIndex,
+      syncExecutor,
+      trackers,
+      nowUnix + 19
+    );
+
+    expect(jumped.jumpExceeds160Kmh).toBe(true);
+    expect(jumped.positionMode).toBe("approximated");
+    expect(jumped.estimatedLabel).toBe("Posición aproximada");
   });
 });
