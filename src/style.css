@@ -612,7 +612,7 @@ button.btn:hover {
 
 .vl-tabs {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(2, 1fr);
   background: var(--surface);
   border-bottom: 1px solid var(--border);
 }
@@ -633,8 +633,12 @@ button.btn:hover {
 }
 
 .vl-tab.active {
-  color: var(--accent);
+  color: #0f766e;
   border-bottom-color: var(--accent);
+}
+
+[data-theme="dark"] .vl-tab.active {
+  color: #2dd4bf;
 }
 
 .vl-body {
@@ -823,6 +827,68 @@ footer.legal {
     padding: 4px 14px;
     box-shadow: var(--shadow-card);
   }
+}
+
+.vl-summary-card {
+  background: var(--surface-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.vl-card-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.vl-card-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
+.vl-progress-labels {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  margin-bottom: 4px;
+}
+
+.vl-track {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--border);
+  overflow: hidden;
+}
+
+.vl-track-fill {
+  height: 100%;
+  background: var(--accent);
+  border-radius: 999px;
+}
+
+.vl-stops-heading {
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin: 4px 0 6px;
+}
+
+.vl-scroll {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
 @media (prefers-reduced-motion: reduce) {

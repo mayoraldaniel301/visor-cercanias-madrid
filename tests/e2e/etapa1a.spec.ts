@@ -96,20 +96,32 @@ test.describe("Etapa 1a E2E + Accesibilidad AA", () => {
     }
   });
 
-  test("7. Vista Ver llegar con datos reales y pestañas Mapa/Paradas/Detalle", async ({ page }) => {
+  test("7. Ficha del tren conectada al mapa: paradas, detalle y cierre", async ({ page }) => {
     await page.clock.install({ time: new Date("2026-12-29T09:00:00+01:00") });
     await page.route("**/api/live", (route) => route.fulfill({ json: MOCK_LIVE_OK }));
     await page.goto("/?estacion=18000");
     const firstCard = page.locator(".dep-card").first();
     await expect(firstCard).toBeVisible();
+    const tripId = await firstCard.getAttribute("data-trip");
     await firstCard.click();
 
-    await expect(page.locator(".vl-header")).toContainText("Ver llegar");
-    await expect(page.locator('[data-vltab="mapa"]')).toBeVisible();
-    await page.locator('[data-vltab="paradas"]').click();
+    await expect(page.locator("h1")).toContainText("Ficha del tren");
+    await expect(page.locator("canvas.maplibregl-canvas")).toBeVisible();
     await expect(page.locator(".stop-row").first()).toBeVisible();
+    const focused = await page.evaluate(
+      () => (window as unknown as { __visorFocusedTrain?: { tripId: string } }).__visorFocusedTrain
+    );
+    expect(focused?.tripId).toBe(tripId);
+
     await page.locator('[data-vltab="detalle"]').click();
     await expect(page.locator(".vl-list-panel")).toContainText("ID de viaje");
+
+    await page.locator("#btn-vl-back").click();
+    await expect(page.getByTestId("station-title")).toBeVisible();
+    const cleared = await page.evaluate(
+      () => (window as unknown as { __visorFocusedTrain?: unknown }).__visorFocusedTrain
+    );
+    expect(cleared).toBeNull();
   });
 
   test("8. Fase 2a: mapa MapLibre + PMTiles renderiza canvas visible sin errores", async ({ page }) => {
@@ -182,12 +194,34 @@ test.describe("Etapa 1a E2E + Accesibilidad AA", () => {
     const firstCard = page.locator(".dep-card").first();
     if (await firstCard.isVisible()) {
       await firstCard.click();
-      await expect(page.locator(".vl-header")).toContainText("Ver llegar");
+      await expect(page.locator("h1")).toContainText("Ficha del tren");
       const vlText = await page.locator("body").innerText();
       expect(vlText).not.toMatch(/en directo/i);
       await page.locator('[data-vltab="detalle"]').click();
       const detText = await page.locator("body").innerText();
       expect(detText).not.toMatch(/en directo/i);
+    }
+  });
+
+  test("11. Enlace compartible ?tren= reabre la ficha y ?tren=invalido muestra Tren no encontrado", async ({ page }) => {
+    await page.route("**/api/live", (route) => route.fulfill({ json: MOCK_LIVE_OK }));
+    await page.goto("/?tren=TREN_INEXISTENTE_999");
+    await expect(page.getByTestId("train-not-found")).toBeVisible();
+    await expect(page.getByTestId("train-not-found")).toContainText("Tren no encontrado");
+    await page.locator("#btn-train-fallback").click();
+    await expect(page.getByTestId("station-title")).toBeVisible();
+  });
+
+  test("12. Contraste WCAG 2 AA automático (axe-core) en Ficha del tren claro y oscuro", async ({ page }) => {
+    for (const tema of ["oscuro", "claro"] as const) {
+      await page.goto(`/?sim=1&tema=${tema}`);
+      await page.locator(".dep-card").first().click();
+      await expect(page.locator("h1")).toContainText("Ficha del tren");
+      const results = await new AxeBuilder({ page })
+        .withTags(["wcag2a", "wcag2aa"])
+        .exclude(".maplibregl-canvas")
+        .analyze();
+      expect(results.violations, `Violaciones axe en ficha tema=${tema}`).toEqual([]);
     }
   });
 });

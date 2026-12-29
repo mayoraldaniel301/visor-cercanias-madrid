@@ -125,7 +125,8 @@ function buildMapStyle(
   theme: "light" | "dark",
   stationsData: GeoJSON.FeatureCollection,
   selectedStationId: string,
-  lineFilter: string | null
+  lineFilter: string | null,
+  selectedTrainId: string | null = null
 ): StyleSpecification {
   const isDark = theme === "dark";
   const bg = isDark ? "#071118" : "#f1f5f7";
@@ -380,6 +381,19 @@ function buildMapStyle(
         },
       },
       {
+        id: "trains-selected",
+        type: "circle",
+        source: "trains",
+        filter: ["==", ["get", "tripId"], selectedTrainId ?? ""],
+        paint: {
+          "circle-radius": ["interpolate", ["linear"], ["zoom"], 9, 13, 14, 19],
+          "circle-color": "transparent",
+          "circle-stroke-color": accent,
+          "circle-stroke-width": 3.5,
+          "circle-stroke-opacity": 0.95,
+        },
+      },
+      {
         id: "trains-halo",
         type: "circle",
         source: "trains",
@@ -477,6 +491,8 @@ export class CercaniasMapController {
   private currentTheme: "light" | "dark";
   private currentStationId: string;
   private currentLineFilter: string | null;
+  private currentSelectedTrainId: string | null = null;
+  private previousCamera: { center: [number, number]; zoom: number } | null = null;
   private onSelectStation: (stationId: string) => void;
   private onSelectTrain?: (tripId: string) => void;
   private trackIndexPromise: Promise<TrackLineIndex> | null = null;
@@ -707,6 +723,9 @@ export class CercaniasMapController {
         estimatedCount: projected.filter((p) => p.positionMode === "estimated").length,
       };
       this.flushTrainsGeoJson();
+      if (this.currentSelectedTrainId) {
+        this.focusTrain(this.currentSelectedTrainId);
+      }
     } catch {
       // Si falla la proyección en segundo plano, no bloquear el mapa
     }
@@ -819,7 +838,8 @@ export class CercaniasMapController {
           opts.theme,
           this.stationsData,
           opts.stationId,
-          opts.lineFilter
+          opts.lineFilter,
+          this.currentSelectedTrainId
         )
       );
     } else if (stationChanged && this.map.isStyleLoaded()) {
@@ -847,6 +867,51 @@ export class CercaniasMapController {
         this.map.easeTo({ center: [stop.lon, stop.lat], duration: 450 });
       }
     }
+  }
+
+  focusTrain(tripId: string | null): void {
+    if (!this.map) return;
+    if (tripId === null) {
+      this.currentSelectedTrainId = null;
+      if (this.map.isStyleLoaded() && this.map.getLayer("trains-selected")) {
+        this.map.setFilter("trains-selected", ["==", ["get", "tripId"], ""]);
+      }
+      if (this.previousCamera) {
+        this.map.easeTo({
+          center: this.previousCamera.center,
+          zoom: this.previousCamera.zoom,
+          duration: 450,
+        });
+        this.previousCamera = null;
+      }
+      (window as unknown as Record<string, unknown>).__visorFocusedTrain = null;
+      return;
+    }
+
+    if (!this.previousCamera) {
+      const c = this.map.getCenter();
+      this.previousCamera = { center: [c.lng, c.lat], zoom: this.map.getZoom() };
+    }
+    this.currentSelectedTrainId = tripId;
+    if (this.map.isStyleLoaded() && this.map.getLayer("trains-selected")) {
+      this.map.setFilter("trains-selected", ["==", ["get", "tripId"], tripId]);
+    }
+    const anim = this.animTrains.get(tripId);
+    if (anim) {
+      this.map.easeTo({
+        center: [anim.curLon, anim.curLat],
+        zoom: Math.max(this.map.getZoom(), 13.2),
+        duration: 500,
+      });
+    }
+    (window as unknown as Record<string, unknown>).__visorFocusedTrain = {
+      tripId,
+      hasAnim: Boolean(anim),
+    };
+  }
+
+  getProjectedTrain(tripId: string): ProjectedTrain | null {
+    return this.animTrains.get(tripId)?.meta ?? null;
   }
 
   resize(): void {

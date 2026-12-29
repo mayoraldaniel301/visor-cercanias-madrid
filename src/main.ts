@@ -112,7 +112,6 @@ function applyTheme(theme: ThemeMode): void {
 }
 
 const initialParams = parseUrlParams(window.location.search);
-const initialSp = new URLSearchParams(window.location.search);
 const initialStation =
   initialParams.estacion && INDEX.stops[initialParams.estacion]
     ? initialParams.estacion
@@ -122,7 +121,7 @@ const state: AppState = {
   stationId: initialStation,
   lineFilter: initialParams.linea,
   selectedTrainId: initialParams.tren,
-  view: initialSp.get("vista") === "ver-llegar" && initialParams.tren ? "ver-llegar" : "main",
+  view: initialParams.tren ? "ver-llegar" : "main",
   vlTab: "mapa",
   sheetSnap: "half",
   debug: initialParams.debug,
@@ -392,13 +391,34 @@ function renderVerLlegar(): string {
   const tripId = state.selectedTrainId ?? "";
   const compact = INDEX.trips[tripId];
   const liveTrain = state.liveFeed?.trains.find((t) => t.tripId === tripId);
+  const projTrain = mapController?.getProjectedTrain(tripId) ?? null;
   const dep = state.departures.find((d) => d.tripId === tripId);
   const stop = INDEX.stops[state.stationId];
-  const isFav = state.favorites.includes(state.stationId);
 
   if (!compact) {
-    state.view = "main";
-    return "";
+    return `
+      <div class="top-panel">
+        <div class="hero-top">
+          <button id="btn-vl-back" class="icon-btn" type="button" aria-label="Volver a estación">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m15 18-6-6 6-6"/></svg>
+          </button>
+          <h1>Ficha del tren</h1>
+          <button id="btn-theme" class="btn" type="button">${state.theme === "dark" ? "☀ Claro" : "☾ Oscuro"}</button>
+        </div>
+        <div class="status-row">${renderStatusPill()}</div>
+      </div>
+      <section class="sheet" data-snap="expanded">
+        <div class="empty-state" data-testid="train-not-found">
+          <h2>Tren no encontrado</h2>
+          <p class="sub">El viaje <strong class="tabular">${tripId || "—"}</strong> no figura en el catálogo de Cercanías Madrid o ya ha finalizado.</p>
+          <button id="btn-train-fallback" class="btn" type="button" style="margin-top:12px;">Volver a ${stop?.name ?? "la estación"}</button>
+        </div>
+        <footer class="legal">
+          App independiente, sin relación con Renfe ni Adif · Datos abiertos Renfe (CC BY 4.0) ·
+          Cartografía © OpenStreetMap contributors (ODbL) · Privacidad: sin cuentas ni seguimiento.
+        </footer>
+      </section>
+    `;
   }
 
   const [routeIdx, , patternIdx, startSec, headsignIdx] = compact;
@@ -415,87 +435,55 @@ function renderVerLlegar(): string {
       ? Math.min(95, Math.max(10, Math.round((nextIdx / targetIdx) * 100)))
       : 50;
 
-  const nextStopName =
-    (liveTrain?.nextStopId && INDEX.stops[liveTrain.nextStopId]?.name) ||
-    INDEX.stops[pattern.stops[Math.min(targetIdx, Math.max(0, nextIdx))]]?.name ||
-    stop?.name ||
-    "—";
+  const statusLabel = isSimMode()
+    ? "◈ Simulación"
+    : liveTrain
+      ? projTrain?.estimatedLabel ??
+        (liveTrain.currentStatus === "STOPPED_AT" ? "En estación" : "Posición estimada")
+      : "◷ Horario, no en directo";
 
-  const delayInfo = dep ? formatDelayInfo(dep) : null;
-  const etaText = dep?.canceled
-    ? "Cancelado"
-    : dep
-      ? `Llega en ${dep.minutesAway} min`
-      : "En seguimiento";
+  const delaySec = liveTrain?.delaySec ?? dep?.delaySec ?? null;
+  const delayMin = delaySec !== null && Math.abs(delaySec) <= 3600 ? Math.round(delaySec / 60) : null;
+  const delayInfo =
+    delayMin === null
+      ? null
+      : delayMin > 0
+        ? { cls: "dep-delay-late", text: `▲ +${delayMin} min` }
+        : delayMin < 0
+          ? { cls: "dep-delay-early", text: `✓ ${delayMin} min` }
+          : { cls: "dep-delay-early", text: "✓ En hora" };
+
+  const platform = liveTrain?.platform ?? dep?.platform ?? null;
+
+  let stateNotice = "";
+  if (state.loading) {
+    stateNotice = `<div class="sub" data-testid="train-loading" style="margin-bottom:8px;">Consultando estado del tren...</div>`;
+  } else if (state.offline || state.liveFeed?.status === "degraded") {
+    stateNotice = `<div class="sub" data-testid="train-error" style="margin-bottom:8px;">Feed no disponible (${state.offline ? "sin conexión" : state.liveFeed?.degradedReason ?? "error"}) · Mostrando horario teórico GTFS.</div>`;
+  }
 
   let tabBody = "";
   if (state.vlTab === "mapa") {
     tabBody = `
-      <div class="vl-map-area">
-        <svg viewBox="0 0 390 480" preserveAspectRatio="xMidYMid slice" style="width:100%;height:100%" aria-hidden="true">
-          <rect width="390" height="480" fill="var(--map-bg)"/>
-          <rect x="20" y="30" width="90" height="65" rx="6" fill="var(--map-block)"/>
-          <rect x="240" y="40" width="120" height="80" rx="6" fill="var(--map-block)"/>
-          <rect x="260" y="150" width="100" height="90" rx="6" fill="var(--map-park)"/>
-          <rect x="25" y="190" width="110" height="110" rx="6" fill="var(--map-block)"/>
-          <path d="M0,130 L390,175 M140,0 L110,480 M230,0 L250,480" stroke="var(--map-street)" stroke-width="10"/>
-          <line x1="20" y1="50" x2="150" y2="155" stroke="var(--tunnel-band)" stroke-width="22" stroke-dasharray="10 6"/>
-          <line x1="20" y1="50" x2="360" y2="325" stroke="#94a3b8" stroke-width="8"/>
-          <line x1="20" y1="50" x2="360" y2="325" stroke="${lc.bg}" stroke-width="3"/>
-          <path d="M136,172 L164,138" stroke="var(--text)" stroke-width="6" stroke-linecap="round"/>
-          <g transform="translate(175, 175) rotate(38.9)">
-            <g opacity="0.35">
-              <rect x="-86" y="-11" width="54" height="22" rx="4" fill="#f8fafc" stroke="${lc.bg}" stroke-width="2"/>
-              <rect x="-78" y="-7" width="12" height="14" rx="2" fill="#334155"/>
-              <rect x="-60" y="-7" width="12" height="14" rx="2" fill="#334155"/>
-            </g>
-            <path d="M-28,-11 L32,-11 Q48,-11 52,0 Q48,11 32,11 L-28,11 Z" fill="#ffffff" stroke="${lc.bg}" stroke-width="2.2"/>
-            <rect x="-20" y="-7" width="14" height="14" rx="2" fill="#334155"/>
-            <rect x="0" y="-7" width="14" height="14" rx="2" fill="#334155"/>
-            <path d="M26,-8 L42,-6 Q46,0 42,6 L26,8 Z" fill="#0f172a"/>
-            <line x1="-28" y1="0" x2="32" y2="0" stroke="${lc.bg}" stroke-width="2.5"/>
-          </g>
-          <circle cx="290" cy="268" r="9" fill="${lc.bg}" stroke="#ffffff" stroke-width="2.5"/>
-        </svg>
-        <div class="map-badge" style="top:12px;bottom:auto;left:12px">Ilustración provisional · Mapa en vivo en Etapa 2</div>
-        <div class="vl-float">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
-            <span class="line-badge" style="background:${lc.bg};color:${lc.fg};margin:0">${route.shortName}</span>
-            <span class="sub">hacia ${headsign}</span>
-          </div>
-          <div class="vl-eta tabular">${etaText}</div>
-          <div class="sub">Próxima parada: ${nextStopName}</div>
-          <div class="prog-endpoints">
+      <div class="vl-summary-card">
+        <div class="vl-card-top">
+          <span class="line-badge ${lc.ramal ? `ramal-${lc.ramal}` : ""}" style="background:${lc.bg};color:${lc.fg}">${route.shortName}</span>
+          <strong style="flex:1;min-width:0;">hacia ${headsign}</strong>
+          <span class="dep-source ${isSimMode() ? "propagated" : liveTrain ? "live" : "scheduled"}">${statusLabel}${projTrain?.inTunnel ? " · Túnel" : ""}</span>
+        </div>
+        <div class="vl-card-meta">
+          ${delayInfo ? `<span class="${delayInfo.cls} tabular">${delayInfo.text}</span>` : `<span class="sub">Horario teórico</span>`}
+          ${platform ? `<span class="tabular" style="font-weight:700">Vía ${platform}</span>` : `<span class="sub">Sin dato de vía</span>`}
+        </div>
+        <div class="vl-progress">
+          <div class="vl-progress-labels">
             <span>Desde ${originName}</span>
             <span>A ${stop?.name ?? state.stationId}</span>
           </div>
-          <div class="prog-track">
-            <div class="prog-fill" style="width:${progressPct}%"></div>
-            <div class="prog-dot" style="left:${progressPct}%"></div>
-          </div>
-          <div style="display:flex;justify-content:space-between;font-size:0.84rem;font-weight:700">
-            ${delayInfo ? `<span class="${delayInfo.cls} tabular">${delayInfo.text}</span>` : `<span class="sub">Horario teórico</span>`}
-            ${dep?.platform ? `<span>Vía ${dep.platform}</span>` : `<span></span>`}
-          </div>
-          <div class="est-pill">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
-            <span>${
-              isSimMode()
-                ? "Simulación · Posición de prueba sobre la vía"
-                : liveTrain
-                  ? "Posición estimada entre reportes de Renfe"
-                  : "Horario, no en directo (sin reporte en vivo)"
-            }</span>
-          </div>
+          <div class="vl-track"><div class="vl-track-fill" style="width:${progressPct}%"></div></div>
         </div>
       </div>
-    `;
-  } else if (state.vlTab === "paradas") {
-    const nowParts = new Date();
-    const baseDaySec = Math.floor(
-      Date.UTC(nowParts.getUTCFullYear(), nowParts.getUTCMonth(), nowParts.getUTCDate(), 0, 0, 0) / 1000
-    );
-    tabBody = `
+      <div class="vl-stops-heading">Paradas del viaje (${pattern.stops.length})</div>
       <div class="vl-list-panel">
         ${pattern.stops
           .map((sid, idx) => {
@@ -505,12 +493,25 @@ function renderVerLlegar(): string {
             const mm = String(Math.floor((sec % 3600) / 60)).padStart(2, "0");
             const isTarget = sid === state.stationId;
             const isNext = sid === liveTrain?.nextStopId;
-            return `<div class="stop-row ${isTarget ? "highlight" : ""}" data-base="${baseDaySec}">
+            let stopDelayBadge = "";
+            if (liveTrain && nextIdx >= 0 && delayMin !== null) {
+              if (idx < nextIdx) {
+                stopDelayBadge = `<span class="sub">Completada</span>`;
+              } else if (idx === nextIdx) {
+                stopDelayBadge = `<span class="${delayInfo?.cls ?? ""} tabular">${delayInfo?.text ?? ""}</span>`;
+              } else if (delayMin !== 0) {
+                stopDelayBadge = `<span class="sub tabular">${delayMin > 0 ? `+${delayMin}` : delayMin} min est.</span>`;
+              }
+            }
+            return `<div class="stop-row ${isTarget ? "highlight" : ""}">
               <div>
                 <strong>${stName}</strong>
-                ${isTarget ? `<div class="sub">Tu estación</div>` : isNext ? `<div class="sub">Próxima parada del tren</div>` : ""}
+                ${isTarget ? `<div class="sub">Tu estación</div>` : isNext ? `<div class="sub">Próxima parada</div>` : ""}
               </div>
-              <span class="tabular" style="font-weight:700">${hh}:${mm}</span>
+              <div style="text-align:right">
+                <div class="tabular" style="font-weight:700">${hh}:${mm}</div>
+                ${stopDelayBadge}
+              </div>
             </div>`;
           })
           .join("")}
@@ -521,51 +522,51 @@ function renderVerLlegar(): string {
       <div class="vl-list-panel">
         <div class="stop-row"><span>ID de viaje (GTFS)</span><strong class="tabular">${tripId}</strong></div>
         <div class="stop-row"><span>Línea y recorrido</span><strong>${route.shortName} · ${route.longName}</strong></div>
-        <div class="stop-row"><span>${isSimMode() ? "Estado (simulación)" : "Estado en directo"}</span><strong>${
+        <div class="stop-row"><span>${isSimMode() ? "Estado (simulación)" : "Estado"}</span><strong>${
           liveTrain
-            ? liveTrain.currentStatus
+            ? `${statusLabel} (${liveTrain.currentStatus})`
             : isSimMode()
               ? "Simulación de horario"
-              : "Sin señal en directo"
+              : "Horario, no en directo"
         }</strong></div>
+        <div class="stop-row"><span>Vía</span><strong>${platform ? `Vía ${platform}` : "No informada por el feed"}</strong></div>
         <div class="stop-row"><span>Último paquete</span><strong class="tabular">${state.liveFeed?.feedTimestamp ? formatClock(state.liveFeed.feedTimestamp) : "—"}</strong></div>
       </div>
     `;
   }
 
   return `
-    <div class="vl-shell">
-      <header class="vl-header">
-        <div class="vl-title">
-          <button id="btn-vl-back" class="icon-btn" type="button" aria-label="Volver a estación">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m15 18-6-6 6-6"/></svg>
+    <div class="top-panel">
+      <div class="hero-top">
+        <button id="btn-vl-back" class="icon-btn" type="button" aria-label="Volver a estación">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m15 18-6-6 6-6"/></svg>
+        </button>
+        <h1>Ficha del tren</h1>
+        <div style="display:flex;gap:6px;">
+          <button id="btn-share-train" class="icon-btn" type="button" aria-label="Compartir enlace del tren">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.59 13.51 6.83 3.98M15.41 6.51l-6.82 3.98"/></svg>
           </button>
-          <span>Ver llegar</span>
+          <button id="btn-theme" class="btn" type="button">${state.theme === "dark" ? "☀ Claro" : "☾ Oscuro"}</button>
         </div>
-        <button id="btn-fav" class="icon-btn ${isFav ? "fav-active" : ""}" type="button" aria-label="Guardar estación favorita">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="${isFav ? "currentColor" : "none"}" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
-        </button>
-      </header>
-      <div class="vl-tabs" role="tablist">
-        <button class="vl-tab ${state.vlTab === "mapa" ? "active" : ""}" data-vltab="mapa" type="button" role="tab">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/></svg>
-          <span>Mapa</span>
-        </button>
-        <button class="vl-tab ${state.vlTab === "paradas" ? "active" : ""}" data-vltab="paradas" type="button" role="tab">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
-          <span>Paradas</span>
-        </button>
-        <button class="vl-tab ${state.vlTab === "detalle" ? "active" : ""}" data-vltab="detalle" type="button" role="tab">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>
-          <span>Detalle</span>
-        </button>
       </div>
-      <main class="vl-body">${tabBody}</main>
-      <footer class="legal">
-        App independiente, sin relación con Renfe ni Adif · Datos ferroviarios: Renfe/Adif (CC BY 4.0) ·
-        Cartografía: © OpenStreetMap contributors (ODbL)
-      </footer>
+      <div class="status-row">${renderStatusPill()}</div>
+      ${state.copyMessage ? `<div class="sub">${state.copyMessage}</div>` : ""}
     </div>
+    <section id="bottom-sheet" class="sheet" data-snap="${state.sheetSnap}">
+      <button id="sheet-drag-zone" class="sheet-drag-zone" type="button" aria-label="Deslizar o pulsar para cambiar altura de la ficha">
+        <span class="handle"></span>
+      </button>
+      <div class="vl-tabs" role="tablist" aria-label="Vistas de la ficha del tren">
+        <button class="vl-tab ${state.vlTab === "mapa" ? "active" : ""}" data-vltab="mapa" role="tab" type="button">Resumen y paradas</button>
+        <button class="vl-tab ${state.vlTab === "detalle" ? "active" : ""}" data-vltab="detalle" role="tab" type="button">Detalle técnico</button>
+      </div>
+      ${stateNotice}
+      <div class="vl-scroll">${tabBody}</div>
+      <footer class="legal">
+        App independiente, sin relación con Renfe ni Adif · Datos abiertos Renfe (CC BY 4.0) ·
+        Cartografía © OpenStreetMap contributors (ODbL) · Privacidad: sin cuentas ni seguimiento.
+      </footer>
+    </section>
   `;
 }
 
@@ -632,21 +633,59 @@ function render(): void {
 
   const { shell, leftCol, vlHost } = ensureShell(root);
 
-  if (state.view === "ver-llegar" && state.selectedTrainId && INDEX.trips[state.selectedTrainId]) {
-    shell.style.display = "none";
-    vlHost.style.display = "block";
-    vlHost.innerHTML = renderVerLlegar();
-    document.getElementById("btn-vl-back")?.addEventListener("click", () => {
+  if (state.view === "ver-llegar" && state.selectedTrainId) {
+    vlHost.style.display = "none";
+    shell.style.display = "";
+    leftCol.innerHTML = renderVerLlegar();
+
+    if (INDEX.trips[state.selectedTrainId]) {
+      mapController?.focusTrain(state.selectedTrainId);
+    } else {
+      mapController?.focusTrain(null);
+    }
+
+    const closeTrainSheet = () => {
       state.view = "main";
+      state.selectedTrainId = null;
+      mapController?.focusTrain(null);
       syncUrl();
       render();
-      mapController?.resize();
-    });
-    document.getElementById("btn-fav")?.addEventListener("click", () => {
-      toggleFavorite(state.stationId);
+    };
+
+    document.getElementById("btn-vl-back")?.addEventListener("click", closeTrainSheet);
+    document.getElementById("btn-train-fallback")?.addEventListener("click", closeTrainSheet);
+    document.getElementById("btn-theme")?.addEventListener("click", () => {
+      state.theme = state.theme === "dark" ? "light" : "dark";
+      applyTheme(state.theme);
+      mapController?.update({
+        theme: state.theme,
+        stationId: state.stationId,
+        lineFilter: state.lineFilter,
+      });
       render();
     });
-    vlHost.querySelectorAll<HTMLButtonElement>("[data-vltab]").forEach((btn) => {
+    document.getElementById("btn-share-train")?.addEventListener("click", async () => {
+      syncUrl();
+      try {
+        await navigator.clipboard.writeText(window.location.href);
+        state.copyMessage = "Enlace del tren copiado";
+      } catch {
+        state.copyMessage = "URL actualizada";
+      }
+      render();
+      setTimeout(() => {
+        state.copyMessage = null;
+        render();
+      }, 2000);
+    });
+    document.getElementById("sheet-drag-zone")?.addEventListener("click", () => {
+      const order: SheetSnap[] = ["collapsed", "half", "expanded"];
+      const idx = order.indexOf(state.sheetSnap);
+      state.sheetSnap = order[(idx + 1) % order.length];
+      const sh = document.getElementById("bottom-sheet");
+      if (sh) sh.dataset.snap = state.sheetSnap;
+    });
+    leftCol.querySelectorAll<HTMLButtonElement>("[data-vltab]").forEach((btn) => {
       btn.addEventListener("click", () => {
         state.vlTab = (btn.dataset.vltab as VlTab) || "mapa";
         render();
@@ -657,6 +696,7 @@ function render(): void {
 
   vlHost.style.display = "none";
   shell.style.display = "";
+  mapController?.focusTrain(null);
   mapController?.update({
     theme: state.theme,
     stationId: state.stationId,
